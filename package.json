@@ -11,7 +11,8 @@
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
-    "preview": "nuxt preview --host 0.0.0.0",
+    "preview": "serve .output/public",
+    "build-preview": "NODE_ENV=production npm run build && npm run preview",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
@@ -25,6 +26,7 @@
     "eslint-plugin-vue": "^10.13.0",
     "nuxt": "^4.0.0",
     "prettier": "^3.10.2",
+    "serve": "^14.2.8",
     "ultrahtml": "^1.7.0",
     "vue-tsc": "^3.3.14",
     "yaml": "^2.8.0",
