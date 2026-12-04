@@ -1,7 +1,8 @@
 <script setup lang="ts">
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
   import AnswerCardPrint from './components/AnswerCardPrint.vue'
-  import type { Quiz } from './types/quiz'
+  import RoundAnswerReview from './components/RoundAnswerReview.vue'
+  import type { Quiz, QuizRound } from './types/quiz'
   import { bundledQuizzes } from './utils/bundled-quizzes'
   import { DeadlineTimer, type TimerSnapshot } from './utils/deadline-timer'
   import { resolveQuizCatalog } from './utils/quiz-catalog'
@@ -24,7 +25,7 @@
     type PresentationState,
   } from './utils/session-navigation'
 
-  type ViewMode = 'grid' | 'presentation' | 'print'
+  type ViewMode = 'grid' | 'presentation' | 'print' | 'review'
   type StatusMessage = { text: string; tone: 'success' | 'error' }
 
   const defaultQuiz = bundledQuizzes[0]?.quiz
@@ -35,6 +36,8 @@
   const uploaded = shallowRef(new Map<string, StoredQuiz>())
   const storage = shallowRef<StorageLike>()
   const view = ref<ViewMode>('grid')
+  const reviewRoundIndex = ref(0)
+  const reviewRound = shallowRef<QuizRound>()
   const state = shallowRef<PresentationState>({
     screen: 'grid',
     quizId: defaultQuiz.id,
@@ -269,6 +272,18 @@
     view.value = 'print'
   }
 
+  function openRoundReview(roundIndex: number) {
+    const round = activeQuiz.value.rounds[roundIndex]
+    if (!round) return
+    reviewRoundIndex.value = roundIndex
+    reviewRound.value = round
+    view.value = 'review'
+  }
+
+  function closeRoundReview() {
+    view.value = 'grid'
+  }
+
   onMounted(() => {
     storage.value = getBrowserStorage()
     const saved = readUploadedQuizzes(storage.value)
@@ -304,9 +319,16 @@ UApp
         div
           span.brand-name Pub kvíz
           span.brand-caption České pohádky a filmy
-      .slide-header(v-else)
+      .slide-header(v-else-if="view === 'presentation'")
         p.slide-category {{ slideCategoryLabel }}
         span.question-number Otázka {{ indexedQuestion?.index }}
+      UButton.button(
+        v-if="view === 'review'",
+        type="button",
+        color="neutral",
+        variant="outline",
+        @click="closeRoundReview"
+      ) Přehled kol
 
     main.content
       section.home(v-if="view === 'grid'", aria-labelledby="home-title")
@@ -314,7 +336,7 @@ UApp
           div
             p.eyebrow {{ activeQuiz.title }}
             h1#home-title.view-heading.home-title Vyberte si kolo
-            p.home-description Vyberte kolo a spusťte otázky nebo přejděte přímo k odpovědím.
+            p.home-description Spusťte otázky, odpovědi nebo otevřete přehled obojího.
           span.home-kicker {{ roundCountLabel }} · {{ questionCountLabel }}
 
         .home-tools(aria-label="Správa kvízů")
@@ -367,6 +389,13 @@ UApp
                 variant="outline",
                 @click="startRound(roundIndex, 'answers')"
               ) Odpovědi
+              UButton.button(type="button", color="neutral", variant="outline", @click="openRoundReview(roundIndex)") Otázky + odpovědi
+
+      RoundAnswerReview(
+        v-else-if="view === 'review' && reviewRound",
+        :round="reviewRound",
+        :round-index="reviewRoundIndex"
+      )
 
       AnswerCardPrint(v-else-if="view === 'print'", :quiz="activeQuiz", @back="view = 'grid'")
 

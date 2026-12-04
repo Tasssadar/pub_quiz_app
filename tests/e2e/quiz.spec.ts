@@ -34,6 +34,47 @@ test('host can advance through questions and return from the final answer', asyn
   await expect(page.locator('.answer-text')).not.toHaveText(finalAnswer ?? '')
 })
 
+test('round review lists every indexed question and answer and returns to the grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Otázky + odpovědi' }).nth(1).click()
+
+  await expect(page.getByRole('button', { name: 'Přehled kol' })).toBeVisible()
+  const entries = page.locator('.review-entry')
+  await expect(entries).toHaveCount(11)
+  await expect(entries.nth(0).locator('.review-number')).toHaveText('2.1')
+  await expect(entries.nth(0).locator('.review-answer')).toHaveText('Jablko.')
+  await expect(entries.nth(0).locator('.review-detail')).toContainText('Jaký plod spadne na zem')
+  await expect(entries.nth(8).locator('.review-question')).toContainText('Uzná se hrnčíř.')
+  await expect(entries.nth(8).locator(':scope > *')).toHaveClass([
+    'review-number',
+    'review-answer',
+    'review-question',
+    'review-separator',
+    'review-detail',
+  ])
+  await expect(entries.nth(10).locator('.review-number')).toHaveText('2.11')
+  await expect(entries.nth(10).locator('.review-question')).toContainText('Česká televize')
+  await expect(page.locator('.review-label, .review-title, .review-toolbar')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(900)
+  const positions = await entries.evaluateAll(nodes =>
+    nodes.map(node => {
+      const { left, top } = node.getBoundingClientRect()
+      return { left, top }
+    })
+  )
+  expect(positions[1]?.top).toBeGreaterThan(positions[0]?.top ?? 0)
+  expect(positions[1]?.left).toBeCloseTo(positions[0]?.left ?? 0, 0)
+  expect(positions.some(position => position.left > (positions[0]?.left ?? 0))).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  const session = await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.session.v1') ?? 'null'))
+  expect(session).toMatchObject({ screen: 'grid' })
+  await page.getByRole('button', { name: 'Přehled kol' }).click()
+  await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
+})
+
 test('next at the end of questions stays on the transition and previous returns to the last question', async ({
   page,
 }) => {
