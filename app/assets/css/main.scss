@@ -712,7 +712,7 @@ select:focus-visible {
   flex-direction: column;
   width: 210mm;
   height: 148.5mm;
-  padding: 8mm;
+  padding: 4mm;
 }
 
 .cut-line {
@@ -721,27 +721,16 @@ select:focus-visible {
   height: 0;
   margin: 0 8mm;
   border-top: .25mm dashed $color-cut-line;
-
-  &::after {
-    position: absolute;
-    top: -3.5mm;
-    left: 50%;
-    padding: 0 2mm;
-    transform: translateX(-50%);
-    background: $color-print-white;
-    color: $color-cut-label;
-    content: "střih";
-    font: 6pt/1 $font-print-sans;
-  }
 }
 
 .card-header {
+  position: relative;
   display: grid;
   flex: none;
   grid-template-columns: 1fr 1fr;
   align-items: start;
   gap: 4mm;
-  height: 22.5mm;
+  height: var(--card-header-height);
   padding-bottom: 3mm;
 }
 
@@ -754,8 +743,7 @@ select:focus-visible {
   display: flex;
   align-items: end;
   gap: 2mm;
-  padding-top: 1mm;
-  font: 8pt/1.2 $font-print-sans;
+  font: 10pt/1.2 $font-serif;
 }
 
 .card-team-line {
@@ -769,12 +757,16 @@ select:focus-visible {
   display: grid;
   flex: none;
   grid-template-columns: repeat(var(--print-columns), minmax(0, 1fr));
-  gap: 4mm;
-  height: 108mm;
+  gap: 0mm;
+  height: var(--card-content-height);
 }
 
 .card-column {
   min-width: 0;
+}
+
+.card-round + .card-round {
+  margin-top: 2mm;
 }
 
 .card-category {
@@ -790,28 +782,36 @@ select:focus-visible {
 
 .answer-row {
   display: flex;
-  align-items: center;
-  gap: 2mm;
-  min-height: 7mm;
-  font: 7pt/1 $font-print-sans;
+  height: var(--answer-row-height);
+  border: .25mm solid $color-print-black;
+  border-top: 0;
+  font: 9pt/1 $font-print-sans;
+}
+
+.answer-row:first-child {
+  border-top: .25mm solid $color-print-black;
 }
 
 .answer-row-label {
+  display: flex;
   flex: none;
-  width: var(--answer-label-width, 20mm);
+  align-items: center;
+  justify-content: center;
+  width: var(--answer-label-width, 8mm);
+  padding: 0 1mm;
+  border-right: .25mm solid $color-print-black;
   white-space: nowrap;
 }
 
-.answer-row-line {
+.answer-row-cell {
   flex: 1;
-  height: 4mm;
-  border-bottom: .25mm solid $color-print-black;
+  min-width: 0;
 }
 
 .sheet-label {
   position: absolute;
-  right: 8mm;
-  bottom: 8mm;
+  right: 0;
+  bottom: 0;
   color: $color-sheet-label;
   font: 6pt/1 $font-print-sans;
 }
@@ -834,7 +834,7 @@ select:focus-visible {
 }
 
 .measure-card-title {
-  width: 94mm;
+  width: 99mm;
   font: 700 10pt/1.2 $font-serif;
   overflow-wrap: anywhere;
 }
@@ -848,7 +848,7 @@ select:focus-visible {
 .measure-row-label {
   display: inline-block;
   white-space: nowrap;
-  font: 7pt/1 $font-print-sans;
+  font: 700 9pt/1 $font-print-sans;
 }
 
 @media (max-width: $breakpoint-tablet) {

@@ -1,4 +1,60 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function expectAnswerCardsToFit(page: Page) {
+  const errors = await page.locator('.print-panel:not(.blank-panel)').evaluateAll(panels => {
+    const problems: string[] = []
+    const pixelsPerMm = 96 / 25.4
+    for (const panel of panels) {
+      const content = panel.querySelector('.card-columns')!.getBoundingClientRect()
+      const panelBox = panel.getBoundingClientRect()
+      const sheetLabel = panel.querySelector('.sheet-label')?.getBoundingClientRect()
+      const header = panel.querySelector('.card-header')!.getBoundingClientRect()
+      for (const item of panel.querySelectorAll('.card-quiz-title, .card-team')) {
+        const itemBox = item.getBoundingClientRect()
+        if (itemBox.bottom > header.bottom + 0.1) problems.push('header overflow')
+        if (sheetLabel && itemBox.right > sheetLabel.left && itemBox.bottom > sheetLabel.top) {
+          problems.push('header label overlap')
+        }
+      }
+      const rows = [...panel.querySelectorAll('.answer-row')]
+      const firstHeight = rows[0]?.getBoundingClientRect().height ?? 0
+      for (const row of rows) {
+        const box = row.getBoundingClientRect()
+        const number = row.querySelector<HTMLElement>('.answer-row-label')!
+        const answer = row.querySelector('.answer-row-cell')!.getBoundingClientRect()
+        const style = getComputedStyle(row)
+        if (box.height < 8.5 * pixelsPerMm - 0.1 || Math.abs(box.height - firstHeight) > 0.1) {
+          problems.push('row height')
+        }
+        if (box.bottom > content.bottom + 0.1 || box.right > content.right + 0.1) problems.push('row outside content')
+        if (box.bottom > panelBox.bottom - 8 * pixelsPerMm + 0.1) problems.push('row outside printable area')
+        if (
+          sheetLabel &&
+          box.left < sheetLabel.right &&
+          box.right > sheetLabel.left &&
+          box.top < sheetLabel.bottom &&
+          box.bottom > sheetLabel.top
+        )
+          problems.push('sheet label overlap')
+        if (answer.width < 40 * pixelsPerMm - 0.1) problems.push('answer too narrow')
+        if (number.scrollWidth > number.clientWidth) problems.push('number clipped')
+        if (style.borderBottomStyle !== 'solid' || getComputedStyle(number).borderRightStyle !== 'solid') {
+          problems.push('missing cell borders')
+        }
+      }
+      for (const round of panel.querySelectorAll('.card-round')) {
+        const heading = round.querySelector('.card-category')!.getBoundingClientRect()
+        const table = round.querySelector('.answer-table')!.getBoundingClientRect()
+        if (heading.bottom > table.top + 0.1) problems.push('heading overlaps table')
+        if (getComputedStyle(round.querySelector('.answer-row')!).borderTopStyle !== 'solid') {
+          problems.push('missing table top border')
+        }
+      }
+    }
+    return problems
+  })
+  expect(errors).toEqual([])
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -152,7 +208,58 @@ test('category and print layouts remain usable on a narrow viewport', async ({ p
   await page.getByRole('button', { name: 'Tisk odpovědních archů' }).click()
   await expect(page.locator('.print-page')).toHaveCount(2)
   await expect(page.locator('.answer-row')).toHaveCount(132)
+  await expect(page.locator('.card-category').first()).toHaveText('1. Česká pohádková klasika')
+  await expect(page.locator('.print-preview')).not.toContainText('Tipovačka')
+  const bottomMargins = await page.locator('.print-panel:not(.blank-panel)').evaluateAll(panels =>
+    panels.map(panel => {
+      const bottom = Math.max(
+        ...[...panel.querySelectorAll('.answer-row')].map(row => row.getBoundingClientRect().bottom)
+      )
+      return ((panel.getBoundingClientRect().bottom - bottom) * 25.4) / 96
+    })
+  )
+  expect(bottomMargins.every(margin => margin >= 8.2 && margin < 8.6)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.emulateMedia({ media: 'print' })
   await expect(page.locator('#print-title')).toBeHidden()
+  await expectAnswerCardsToFit(page)
+})
+
+test('answer cards fit long headings and continued rounds across multiple sheets', async ({ page }) => {
+  const questions = Array.from({ length: 24 }, (_, index) =>
+    [
+      `      - type: ${index === 23 ? 'guess' : 'regular'}`,
+      `        question: Otázka ${index + 1}`,
+      '        answer: Odpověď',
+    ].join('\n')
+  ).join('\n')
+  const rounds = Array.from(
+    { length: 6 },
+    (_, index) =>
+      `  - title: Dlouhý název kategorie číslo ${index + 1} s mnoha slovy pro zalomení\n    questions:\n${questions}`
+  ).join('\n')
+  const yaml = `schema_version: 1\nid: long-print-test\ntitle: Dlouhý název kvízu pro kontrolu záhlaví a zalomení\ndefault_duration_seconds: 60\nrounds:\n${rounds}\n`
+  await page
+    .locator('#yaml-file')
+    .setInputFiles({ name: 'long.yaml', mimeType: 'text/yaml', buffer: Buffer.from(yaml) })
+  await page.getByRole('button', { name: 'Tisk odpovědních archů' }).click()
+  await expect(page.locator('.answer-row')).toHaveCount(288)
+  expect(await page.locator('.print-page').count()).toBeGreaterThan(2)
+  await expect(page.locator('.card-category-continuation').first()).toBeVisible()
+  const headings = await page.locator('.card-round').evaluateAll(rounds =>
+    rounds.map(round => ({
+      heading: round.querySelector('.card-category')!.textContent!.trim(),
+      number: round.querySelector('.answer-row-label')!.textContent!.trim().split('.')[0],
+    }))
+  )
+  for (const { heading, number } of headings) expect(heading.startsWith(`${number}. `)).toBe(true)
+  await expect(page.locator('.print-preview')).not.toContainText('Tipovačka')
+  const labels = await page.locator('.answer-row-label').allTextContents()
+  for (let round = 1; round <= 6; round += 1) {
+    for (let question = 1; question <= 24; question += 1) {
+      expect(labels.filter(label => label.trim() === `${round}.${question}`)).toHaveLength(2)
+    }
+  }
+  await page.emulateMedia({ media: 'print' })
+  await expectAnswerCardsToFit(page)
 })

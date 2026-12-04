@@ -3,6 +3,7 @@
   import type { Quiz } from '../types/quiz'
   import {
     AnswerCardLayoutError,
+    getAnswerCardColumns,
     paginateAnswerCards,
     type AnswerCardLayout,
     type AnswerCardMetrics,
@@ -32,24 +33,26 @@
     const toMm = (pixels: number) => (pixels * 25.4) / 96
     const title = root.querySelector<HTMLElement>('.measure-card-title')
     const titleHeightMm = title ? toMm(title.getBoundingClientRect().height) : 12
-    const headingHeights = new Map<string, number>()
-    root.querySelectorAll<HTMLElement>('[data-measure-heading]').forEach(node => {
-      const index = node.dataset.roundIndex ?? '0'
-      const continued = node.dataset.continuation ?? 'false'
-      headingHeights.set(`${index}:${continued}`, toMm(node.getBoundingClientRect().height) + 1.2)
-    })
-    let labelWidthMm = 20
+    let labelWidthMm = 8
     root.querySelectorAll<HTMLElement>('[data-measure-label]').forEach(node => {
-      labelWidthMm = Math.max(labelWidthMm, toMm(node.getBoundingClientRect().width) + 1)
+      labelWidthMm = Math.max(labelWidthMm, toMm(node.getBoundingClientRect().width) + 2.5)
     })
 
-    const metrics: AnswerCardMetrics = {
-      labelWidthMm,
-      titleHeightMm,
-      headingHeightMm: (roundIndex, continuation) =>
-        headingHeights.get(`${roundIndex}:${continuation}`) ?? headingHeights.get(`${roundIndex}:false`) ?? 10,
-    }
     try {
+      const { columnWidthMm } = getAnswerCardColumns({ labelWidthMm })
+      root.style.setProperty('--measure-column-width', `${columnWidthMm}mm`)
+      const headingHeights = new Map<string, number>()
+      root.querySelectorAll<HTMLElement>('[data-measure-heading]').forEach(node => {
+        const index = node.dataset.roundIndex ?? '0'
+        const continued = node.dataset.continuation ?? 'false'
+        headingHeights.set(`${index}:${continued}`, toMm(node.getBoundingClientRect().height) + 1.25)
+      })
+      const metrics: AnswerCardMetrics = {
+        labelWidthMm,
+        titleHeightMm: titleHeightMm + 0.05,
+        headingHeightMm: (roundIndex, continuation) =>
+          headingHeights.get(`${roundIndex}:${continuation}`) ?? headingHeights.get(`${roundIndex}:false`) ?? 10,
+      }
       layout.value = paginateAnswerCards(props.quiz, metrics)
       ready.value = true
     } catch (error) {
@@ -74,12 +77,12 @@ section.print-view(aria-labelledby="print-title")
     UButton.button(type="button", color="neutral", variant="outline", @click="emit('back')") Zpět
     UButton.button.button-primary(type="button", color="neutral", :disabled="!ready", @click="print") Tisknout
   h1#print-title.view-heading Tisk odpovědních archů
-  p.print-instructions Tiskněte na výšku, na papír A4, ve skutečné velikosti (100 %). Pro oboustranný tisk zvolte převracení po delší hraně a vypněte záhlaví a zápatí prohlížeče. Oboustranný tisk nastavuje prohlížeč a tiskárna; aplikace jej nemůže zapnout automaticky. Tiskárna musí tisknout až 8 mm od okraje. Pokud to neumí, uložte arch jako PDF a přizpůsobte jej tisknutelné ploše; změna měřítka zmenší karty i prostor pro psaní.
+  p.print-instructions Tiskněte na výšku, na papír A4, ve skutečné velikosti (100 %). Pro oboustranný tisk zvolte převracení po delší hraně a vypněte záhlaví a zápatí prohlížeče. Oboustranný tisk nastavuje prohlížeč a tiskárna; aplikace jej nemůže zapnout automaticky. Tiskárna musí tisknout až 4 mm od okraje. Pokud to neumí, uložte arch jako PDF a přizpůsobte jej tisknutelné ploše; změna měřítka zmenší karty i prostor pro psaní.
   p.print-error.status-message.error(v-if="layoutError", role="alert") {{ layoutError }}
   p.print-instructions(v-else-if="!ready", role="status") Připravuji tiskový náhled…
   .print-preview(
     v-if="layout",
-    :style="{ '--print-columns': layout.columnsPerSide, '--answer-label-width': `${layout.labelWidthMm}mm` }"
+    :style="{ '--print-columns': layout.columnsPerSide, '--answer-label-width': `${layout.labelWidthMm}mm`, '--card-header-height': `${layout.headerHeightMm}mm`, '--card-content-height': `${layout.contentHeightMm}mm` }"
   )
     article.print-page(
       v-for="page in layout.pages",
@@ -89,30 +92,31 @@ section.print-view(aria-labelledby="print-title")
       template(v-for="panel in 2", :key="panel")
         section.print-panel(
           :class="{ 'blank-panel': !page.cardSide?.columns.length }",
+          :style="{ '--answer-row-height': `${page.cardSide.rowHeightMm}mm` }",
           :aria-label="page.cardSide?.columns.length ? `Odpovědní karta ${panel}` : 'Prázdná strana'"
         )
           template(v-if="page.cardSide?.columns.length")
             header.card-header
               h2.card-quiz-title {{ quiz.title }}
               .card-team
-                span Název týmu
+                span Název týmu:
                 span.card-team-line(aria-hidden="true")
+              span.sheet-label(v-if="layout.pages.length > 2") Arch {{ page.sheet }} · {{ page.side === 'front' ? 'přední' : 'zadní' }} strana
             .card-columns
               .card-column(v-for="(column, columnIndex) in page.cardSide.columns", :key="columnIndex")
-                section(
+                section.card-round(
                   v-for="(category, categoryIndex) in column.categories",
                   :key="`${category.title}-${categoryIndex}`"
                 )
                   h3.card-category
-                    | {{ category.title }}
+                    | {{ category.roundIndex + 1 }}. {{ category.title }}
                     span.card-category-continuation(v-if="category.continuation") {{ ' pokračování' }}
-                  .answer-row(v-for="row in category.rows", :key="row.index")
-                    span.answer-row-label {{ row.index }}
-                      template(v-if="row.type === 'guess'") {{ ' Tipovačka' }}
-                    span.answer-row-line(aria-hidden="true")
-            span.sheet-label(v-if="layout.pages.length > 2") Arch {{ page.sheet }} · {{ page.side === 'front' ? 'přední' : 'zadní' }} strana
+                  .answer-table
+                    .answer-row(v-for="row in category.rows", :key="row.index")
+                      b.answer-row-label {{ row.index }}
+                      span.answer-row-cell(aria-hidden="true")
         .cut-line(v-if="panel === 1", aria-hidden="true")
-  .measure-box(ref="measurer", aria-hidden="true", :style="{ '--measure-column-width': `${(194 - 8) / 3}mm` }")
+  .measure-box(ref="measurer", aria-hidden="true", :style="{ '--measure-column-width': `${202 / 3}mm` }")
     .measure-card-title {{ quiz.title }}
     .measure-category(
       v-for="(round, roundIndex) in quiz.rounds",
@@ -120,15 +124,16 @@ section.print-view(aria-labelledby="print-title")
       data-measure-heading,
       :data-round-index="roundIndex",
       data-continuation="false"
-    ) {{ round.title }}
+    ) {{ roundIndex + 1 }}. {{ round.title }}
     .measure-category(
       v-for="(round, roundIndex) in quiz.rounds",
       :key="`${roundIndex}-continued`",
       data-measure-heading,
       :data-round-index="roundIndex",
       data-continuation="true"
-    ) {{ round.title }} pokračování
+    )
+      | {{ roundIndex + 1 }}. {{ round.title }}
+      span.card-category-continuation {{ ' pokračování' }}
     span.measure-row-label(v-for="item in indexed()", :key="item.index", data-measure-label)
       | {{ item.index }}
-      template(v-if="item.question.type === 'guess'") {{ ' Tipovačka' }}
 </template>

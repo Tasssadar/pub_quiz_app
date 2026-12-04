@@ -318,8 +318,9 @@ test('cancelled timer callbacks cannot expire a later question', () => {
 test('print layout puts initial rounds 1–3 and 4–6 on paired card sides', () => {
   const layout = paginateAnswerCards(bundledQuiz, { headingHeightMm: () => 10 })
   assert.equal(layout.columnsPerSide, 3)
-  assert.equal(layout.answerLineWidthMm, 40)
+  assert.ok(Math.abs(layout.answerWidthMm - (202 / 3 - 8 - 0.6)) < 0.001)
   assert.equal(layout.pages.length, 2)
+  assert.ok(Math.abs(layout.contentHeightMm - 124.2) < 0.001)
   const titles = layout.sides.map(side =>
     side.columns.flatMap(column => column.categories.map(category => category.title))
   )
@@ -332,12 +333,40 @@ test('print layout puts initial rounds 1–3 and 4–6 on paired card sides', ()
     bundledQuiz.rounds.slice(3).map(round => round.title)
   )
   for (const side of layout.sides) {
+    assert.ok(side.rowHeightMm > 8.5)
+    assert.ok(side.rowHeightMm * 11 + 10 <= layout.contentHeightMm)
     const rows = side.columns.flatMap(column =>
       column.categories.flatMap(category => category.rows.map(row => row.index))
     )
     assert.equal(rows.length, 33)
     assert.equal(new Set(rows).size, 33)
   }
+})
+
+test('print layout fills each side uniformly and uses all available columns', () => {
+  const layout = paginateAnswerCards(makeQuiz([4, 4, 4, 4, 4, 4]), { headingHeightMm: () => 10 })
+  const side = layout.sides[0]!
+  assert.equal(layout.pages.length, 2)
+  assert.deepEqual(
+    side.columns.map(column => column.categories.length),
+    [2, 2, 2]
+  )
+  assert.ok(side.rowHeightMm > 8.5)
+  assert.ok(side.rowHeightMm * 8 + 20 + 2 <= layout.contentHeightMm)
+  assert.ok(layout.contentHeightMm - (side.rowHeightMm * 8 + 20 + 2) < 0.1)
+
+  const uneven = paginateAnswerCards(makeQuiz([11, 3, 11, 2]), { headingHeightMm: () => 10 })
+  assert.equal(uneven.sides[0]?.columns.length, 3)
+  assert.ok(uneven.sides[0]!.rowHeightMm * 11 + 10 <= uneven.contentHeightMm)
+})
+
+test('print layout preserves writing width for wider question numbers', () => {
+  const quiz = makeQuiz([1])
+  const three = paginateAnswerCards(quiz, { labelWidthMm: 8 })
+  const two = paginateAnswerCards(quiz, { labelWidthMm: 30 })
+  const one = paginateAnswerCards(quiz, { labelWidthMm: 80 })
+  assert.deepEqual([three.columnsPerSide, two.columnsPerSide, one.columnsPerSide], [3, 2, 1])
+  for (const layout of [three, two, one]) assert.ok(layout.answerWidthMm >= 40)
 })
 
 test('print pagination splits oversized categories, adds a blank reverse, and grows for long quizzes', () => {
@@ -349,6 +378,11 @@ test('print pagination splits oversized categories, adds a blank reverse, and gr
   assert.equal(parts.length, 2)
   assert.equal(parts[1].continuation, true)
   assert.equal(parts.flatMap(part => part.rows).length, 20)
+  assert.deepEqual(
+    parts.flatMap(part => part.rows.map(row => row.index)),
+    Array.from({ length: 20 }, (_, i) => `1.${i + 1}`)
+  )
+  assert.ok(split.sides[0]!.rowHeightMm >= 8.5)
 
   const longQuiz = makeQuiz([20, 20, 20, 20, 20, 20])
   const longLayout = paginateAnswerCards(longQuiz, { headingHeightMm: () => 10 })
@@ -359,6 +393,6 @@ test('print pagination splits oversized categories, adds a blank reverse, and gr
 test('print pagination reports titles, labels, or headings that cannot fit safely', () => {
   const quiz = makeQuiz([1])
   assert.throws(() => paginateAnswerCards(quiz, { titleHeightMm: 30 }), AnswerCardLayoutError)
-  assert.throws(() => paginateAnswerCards(quiz, { labelWidthMm: 160 }), AnswerCardLayoutError)
-  assert.throws(() => paginateAnswerCards(quiz, { headingHeightMm: () => 108 }), AnswerCardLayoutError)
+  assert.throws(() => paginateAnswerCards(quiz, { labelWidthMm: 165 }), AnswerCardLayoutError)
+  assert.throws(() => paginateAnswerCards(quiz, { headingHeightMm: () => 120 }), AnswerCardLayoutError)
 })
