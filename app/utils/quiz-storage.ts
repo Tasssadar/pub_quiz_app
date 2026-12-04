@@ -1,8 +1,7 @@
 import { parseQuizYaml } from './quiz-validation'
-import type { Quiz, StoredSession, WritableStoredSession } from '../types/quiz'
+import type { Quiz } from '../types/quiz'
 
 export const UPLOADS_KEY = 'pub-quiz.uploads.v1'
-export const SESSION_KEY = 'pub-quiz.session.v1'
 
 export interface StorageLike {
   getItem(key: string): string | null
@@ -83,48 +82,6 @@ export function writeUploadedQuizzes(storage: StorageLike | undefined, uploads: 
   const value = Object.fromEntries([...uploads].map(([id, stored]) => [id, stored.source]))
   try {
     storage.setItem(UPLOADS_KEY, JSON.stringify(value))
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function readStoredSession(
-  storage: StorageLike | undefined,
-  onIssue: (message: string) => void = () => undefined
-): StoredSession | undefined {
-  if (!storage) return undefined
-  try {
-    const value: unknown = JSON.parse(storage.getItem(SESSION_KEY) ?? 'null')
-    if (!value || typeof value !== 'object') return undefined
-    const session = value as Partial<StoredSession>
-    const screens = ['grid', 'question', 'hidden', 'transition', 'answer']
-    if (typeof session.quizId !== 'string' || !screens.includes(session.screen ?? '')) {
-      onIssue('Uložený stav kvízu má neplatný formát; otevřel se přehled kol.')
-      return undefined
-    }
-    if (
-      session.screen !== 'grid' &&
-      (!Number.isInteger(session.roundIndex) || !Number.isInteger(session.questionIndex))
-    ) {
-      onIssue('Uložená pozice v kvízu je neplatná; otevřel se přehled kol.')
-      return undefined
-    }
-    if (session.screen === 'hidden' && session.hiddenReason !== 'expired' && session.hiddenReason !== 'manual') {
-      onIssue('Uložený stav skryté otázky je neplatný; otevřel se přehled kol.')
-      return undefined
-    }
-    return session as StoredSession
-  } catch {
-    onIssue('Uložený stav kvízu nelze načíst; otevřel se přehled kol.')
-    return undefined
-  }
-}
-
-export function writeStoredSession(storage: StorageLike | undefined, session: WritableStoredSession): boolean {
-  if (!storage) return false
-  try {
-    storage.setItem(SESSION_KEY, JSON.stringify(session))
     return true
   } catch {
     return false

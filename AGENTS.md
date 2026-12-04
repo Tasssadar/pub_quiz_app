@@ -17,4 +17,5 @@ Use `npm run typecheck`, `npm run lint-fix` and `npm run test` to validate after
 
 # Tests
 Be smart about adding tests - don't add tests which just check that a constant from code is still the same, that is useless.
+Don't add test for something that is guaranteed by a library or 3rd-party code that you're using (like, JSON serialiazion).
 Focus on important behavior or code structure that must keep working even with changes.

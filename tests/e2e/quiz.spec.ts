@@ -1,5 +1,37 @@
 import { expect, test, type Page } from '@playwright/test'
 
+async function holdNextNavigation(page: Page, path: string) {
+  await page.evaluate(path => {
+    const root = document.querySelector('#__nuxt') as HTMLElement & {
+      __vue_app__: {
+        config: {
+          globalProperties: { $router: { beforeEach: (guard: (to: { path: string }) => Promise<void>) => void } }
+        }
+      }
+    }
+    const testWindow = window as Window & { releaseQuizNavigation?: () => void }
+    let held = false
+    root.__vue_app__.config.globalProperties.$router.beforeEach(async to => {
+      if (to.path !== path || held) return
+      held = true
+      await new Promise<void>(resolve => (testWindow.releaseQuizNavigation = resolve))
+    })
+  }, path)
+}
+
+async function waitForHeldNavigation(page: Page) {
+  await page.waitForFunction(
+    () => typeof (window as Window & { releaseQuizNavigation?: () => void }).releaseQuizNavigation === 'function'
+  )
+}
+
+async function releaseHeldNavigation(page: Page) {
+  await page.evaluate(async () => {
+    ;(window as Window & { releaseQuizNavigation: () => void }).releaseQuizNavigation()
+    await new Promise(resolve => setTimeout(resolve, 0))
+  })
+}
+
 async function expectAnswerCardsToFit(page: Page) {
   const errors = await page.locator('.print-panel:not(.blank-panel)').evaluateAll(panels => {
     const problems: string[] = []
@@ -94,7 +126,7 @@ test('round review lists every indexed question and answer and returns to the gr
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Otázky + odpovědi' }).nth(1).click()
 
-  await expect(page.getByRole('button', { name: 'Přehled kol' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Přehled kol' })).toBeVisible()
   const entries = page.locator('.review-entry')
   await expect(entries).toHaveCount(11)
   await expect(entries.nth(0).locator('.review-number')).toHaveText('2.1')
@@ -125,9 +157,10 @@ test('round review lists every indexed question and answer and returns to the gr
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-  const session = await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.session.v1') ?? 'null'))
-  expect(session).toMatchObject({ screen: 'grid' })
-  await page.getByRole('button', { name: 'Přehled kol' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/2/review')
+  await page.reload()
+  await expect(page.locator('.review-entry')).toHaveCount(11)
+  await page.getByRole('link', { name: 'Přehled kol' }).click()
   await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
 })
 
@@ -158,6 +191,7 @@ test('timer expiry leaves the question visible at zero and announces the timeout
   await page.clock.install()
   await page.reload()
   await page.getByRole('button', { name: 'Otázky' }).first().click()
+  await expect(page.locator('.timer-value')).toHaveText('01:00')
 
   await page.clock.fastForward(60_100)
 
@@ -172,24 +206,195 @@ test('timer expiry leaves the question visible at zero and announces the timeout
   await expect(page.getByRole('heading', { name: /Za koho se král Miroslav/ })).toBeVisible()
 })
 
-test('legacy hidden sessions resume at the following question and are rewritten', async ({ page }) => {
+test('legacy saved sessions do not override the URL', async ({ page }) => {
   await page.evaluate(() => {
     localStorage.setItem(
       'pub-quiz.session.v1',
       JSON.stringify({
         quizId: 'czech-fairytales',
-        screen: 'hidden',
+        screen: 'question',
         roundIndex: 0,
-        questionIndex: 0,
-        hiddenReason: 'expired',
+        questionIndex: 3,
       })
     )
   })
-  await page.reload()
+  await page.goto('/')
+  await expect(page).toHaveURL('/q/czech-fairytales')
+  await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
+  await page.goto('/q/czech-fairytales/r/1/a/1')
+  await expect(page.getByText('Jurášek')).toBeVisible()
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.session.v1') ?? 'null'))
+  expect(saved.questionIndex).toBe(3)
+})
 
+test('browser history and direct URLs restore each view and restart question timers', async ({ page }) => {
+  await page.clock.install()
+  await page.getByRole('button', { name: 'Otázky' }).first().click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/1')
+  await page.clock.fastForward(15_000)
+  await expect(page.locator('.timer-value')).toHaveText('00:45')
+  await page.getByRole('button', { name: 'Další otázka' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/2')
+  await page.goBack()
+  await expect(page.locator('.timer-value')).toHaveText('01:00')
+  await expect(page.getByRole('heading', { name: /Jak se jmenuje Popelčin kůň/ })).toBeVisible()
+  await page.goForward()
   await expect(page.getByRole('heading', { name: /Za koho se král Miroslav/ })).toBeVisible()
-  const session = await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.session.v1') ?? 'null'))
-  expect(session).toMatchObject({ screen: 'question', roundIndex: 0, questionIndex: 1 })
+  await page.reload()
+  await expect(page.locator('.timer-value')).toHaveText('01:00')
+  await page.goto('/q/czech-fairytales/r/1/q/end')
+  await expect(page.getByRole('heading', { name: 'Kolo otázek je u konce' })).toBeVisible()
+  await page.getByRole('button', { name: 'Předchozí' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/11')
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Kolo otázek je u konce' })).toBeVisible()
+  await page.goto('/q/czech-fairytales/answer-card')
+  await expect(page.locator('.print-page')).toHaveCount(2)
+  await page.reload()
+  await expect(page.locator('.print-page')).toHaveCount(2)
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Kolo otázek je u konce' })).toBeVisible()
+})
+
+test('invalid positions and unavailable uploaded quizzes keep their URLs and provide recovery', async ({ page }) => {
+  for (const path of [
+    '/q/czech-fairytales/r/0/q/1',
+    '/q/czech-fairytales/r/1/a/999',
+    '/q/czech-fairytales/r/9/review',
+  ]) {
+    await page.goto(path)
+    await expect(page).toHaveURL(path)
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Přehled kol' }).last()).toHaveAttribute('href', '/q/czech-fairytales')
+  }
+  await page.goto('/q/not-imported/r/1/q/1')
+  await expect(page).toHaveURL('/q/not-imported/r/1/q/1')
+  await expect(page.getByRole('alert')).toContainText('importujte')
+  await page.getByRole('link', { name: 'Přehled kol' }).click()
+  await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
+})
+
+test('rapid presentation actions follow their order and create history entries', async ({ page }) => {
+  await page.goto('/q/czech-fairytales/r/1/q/1')
+  await expect(page.locator('.timer-value')).toBeVisible()
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/3')
+  await expect(page.getByRole('heading', { name: /Jak se jmenuje mladý čert/ })).toBeVisible()
+
+  const previousQuestion = page.waitForURL('**/q/czech-fairytales/r/1/q/2')
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+  await previousQuestion
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/3')
+  await page.goBack()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/2')
+
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    document.querySelector<HTMLButtonElement>('.bottombar > button')!.click()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+  await expect(page).toHaveURL('/q/czech-fairytales')
+  await page.getByRole('button', { name: 'Tisk odpovědních archů' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/answer-card')
+})
+
+test('browser Back cancels queued actions even when it targets the pending slide', async ({ page }) => {
+  await page.goto('/q/czech-fairytales/r/1/q/1')
+  await page.getByRole('button', { name: 'Další otázka' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/2')
+  await expect(page.getByRole('heading', { name: /Za koho se král Miroslav/ })).toBeVisible()
+
+  await holdNextNavigation(page, '/q/czech-fairytales/r/1/q/1')
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+  await waitForHeldNavigation(page)
+  await page.goBack()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/1')
+  await releaseHeldNavigation(page)
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/1')
+})
+
+test('slide keys cannot cancel an in-progress browser Back navigation', async ({ page }) => {
+  await page.goto('/q/czech-fairytales/r/1/q/1')
+  await page.getByRole('button', { name: 'Další otázka' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/2')
+  await expect(page.getByRole('heading', { name: /Za koho se král Miroslav/ })).toBeVisible()
+  await holdNextNavigation(page, '/q/czech-fairytales/r/1/q/1')
+
+  const back = page.goBack()
+  await waitForHeldNavigation(page)
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
+  await releaseHeldNavigation(page)
+  await back
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/1')
+  await page.getByRole('button', { name: 'Další otázka' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/q/2')
+})
+
+test('uploaded quiz links become usable after import and recover after deletion', async ({ page }) => {
+  const quizUrl = '/q/history-quiz/r/1/q/1'
+  await page.goto(quizUrl)
+  await expect(page.getByRole('alert')).toContainText('importujte')
+  await page.getByRole('link', { name: 'Přehled kol' }).click()
+  const yaml = `schema_version: 1
+id: history-quiz
+title: Historie kvízu
+default_duration_seconds: 30
+rounds:
+  - title: První kolo
+    questions:
+      - type: regular
+        question: Testovací otázka
+        answer: Testovací odpověď
+`
+  await page
+    .locator('#yaml-file')
+    .setInputFiles({ name: 'history.yaml', mimeType: 'text/yaml', buffer: Buffer.from(yaml) })
+  await expect(page).toHaveURL('/q/history-quiz')
+  await expect(page.getByRole('status')).toHaveText('Kvíz „Historie kvízu“ byl načten.')
+  await page.goBack()
+  await expect(page).toHaveURL('/q/czech-fairytales')
+  await page.goBack()
+  await expect(page).toHaveURL(quizUrl)
+  await expect(page.getByRole('heading', { name: 'Testovací otázka' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Testovací otázka' })).toBeVisible()
+  await page.getByRole('button', { name: 'Přehled kol' }).click()
+  await page.locator('#quiz-select').selectOption('czech-fairytales')
+  await expect(page).toHaveURL('/q/czech-fairytales')
+  await page.goBack()
+  await expect(page.locator('#quiz-select')).toHaveValue('history-quiz')
+  await page.getByRole('button', { name: 'Smazat uložený kvíz Historie kvízu' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales')
+  await expect(page.getByRole('status')).toHaveText('Uložený kvíz „Historie kvízu“ byl smazán.')
+  await page.goBack()
+  await expect(page).toHaveURL('/q/history-quiz')
+  await expect(page.getByRole('alert')).toContainText('importujte')
+})
+
+test('review and answer card participate in browser history', async ({ page }) => {
+  await page.getByRole('button', { name: 'Otázky + odpovědi' }).first().click()
+  await expect(page).toHaveURL('/q/czech-fairytales/r/1/review')
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('.review-entry')).toHaveCount(11)
+  await page.getByRole('link', { name: 'Přehled kol' }).click()
+  await page.getByRole('button', { name: 'Tisk odpovědních archů' }).click()
+  await expect(page).toHaveURL('/q/czech-fairytales/answer-card')
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
+  await page.goForward()
+  await expect(page.locator('.print-page')).toHaveCount(2)
 })
 
 test('category and print layouts remain usable on a narrow viewport', async ({ page }) => {

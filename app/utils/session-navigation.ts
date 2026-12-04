@@ -1,4 +1,4 @@
-import type { Quiz, StoredSession } from '../types/quiz'
+import type { Quiz } from '../types/quiz'
 
 export type PresentationState =
   | { screen: 'grid'; quizId: string }
@@ -73,29 +73,4 @@ export function navigate(state: PresentationState, action: NavigationAction, qui
       : state
   }
   return state
-}
-
-export function restoreSession(session: StoredSession | undefined, quiz: Quiz): PresentationState {
-  if (!session || session.quizId !== quiz.id) return { screen: 'grid', quizId: quiz.id }
-  if (session.screen === 'grid') return { screen: 'grid', quizId: quiz.id }
-  const { roundIndex, questionIndex } = session
-  if (roundIndex === undefined || questionIndex === undefined || !quiz.rounds[roundIndex]?.questions[questionIndex]) {
-    return { screen: 'grid', quizId: quiz.id }
-  }
-  if (session.screen === 'hidden')
-    return advanceQuestion(quiz.id, { roundIndex, questionIndex }, quiz.rounds[roundIndex].questions.length)
-  if (session.screen === 'transition' && questionIndex !== quiz.rounds[roundIndex].questions.length - 1) {
-    return { screen: 'grid', quizId: quiz.id }
-  }
-  return { screen: session.screen, quizId: quiz.id, roundIndex, questionIndex } as PresentationState
-}
-
-export function toStoredSession(state: PresentationState): WritableStoredSession {
-  if (state.screen === 'grid') return { quizId: state.quizId, screen: 'grid' }
-  return {
-    quizId: state.quizId,
-    screen: state.screen,
-    roundIndex: state.roundIndex,
-    questionIndex: state.questionIndex,
-  }
 }

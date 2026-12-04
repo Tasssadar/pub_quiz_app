@@ -30,15 +30,3 @@ export interface IndexedQuestion {
   round: QuizRound
   question: QuizQuestion
 }
-
-export interface StoredSession {
-  quizId: string
-  screen: 'grid' | 'question' | 'hidden' | 'transition' | 'answer'
-  roundIndex?: number
-  questionIndex?: number
-  hiddenReason?: 'expired' | 'manual'
-}
-
-export type WritableStoredSession = Omit<StoredSession, 'screen' | 'hiddenReason'> & {
-  screen: Exclude<StoredSession['screen'], 'hidden'>
-}

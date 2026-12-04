@@ -4,13 +4,11 @@ import test from 'node:test'
 import { paginateAnswerCards, AnswerCardLayoutError } from '../app/utils/answer-card-layout'
 import { DeadlineTimer, type TimerScheduler } from '../app/utils/deadline-timer'
 import { resolveQuizCatalog } from '../app/utils/quiz-catalog'
-import { navigate, restoreSession, toStoredSession, type PresentationState } from '../app/utils/session-navigation'
+import { navigate, type PresentationState } from '../app/utils/session-navigation'
+import { presentationFromRoute, presentationPath, roundIndexFromRoute } from '../app/utils/quiz-routes'
 import {
-  readStoredSession,
   readUploadedQuizzes,
-  SESSION_KEY,
   UPLOADS_KEY,
-  writeStoredSession,
   writeUploadedQuizzes,
   type StorageLike,
   type StoredQuiz,
@@ -176,36 +174,6 @@ test('catalog applies bundled overrides and keeps uploaded-only quizzes sorted',
   assert.equal(catalog[1].source, 'bundled two')
 })
 
-test('session storage validates restored values and catches storage failures', () => {
-  const storage = new MemoryStorage()
-  const session: PresentationState = {
-    screen: 'question',
-    quizId: 'test-quiz',
-    roundIndex: 0,
-    questionIndex: 0,
-  }
-  assert.equal(writeStoredSession(storage, toStoredSession(session)), true)
-  assert.deepEqual(readStoredSession(storage), toStoredSession(session))
-  const legacySession = {
-    quizId: 'test-quiz',
-    screen: 'hidden',
-    roundIndex: 0,
-    questionIndex: 0,
-    hiddenReason: 'expired',
-  }
-  storage.values.set(SESSION_KEY, JSON.stringify(legacySession))
-  assert.deepEqual(readStoredSession(storage), legacySession)
-  storage.values.set(SESSION_KEY, '{broken')
-  const warnings: string[] = []
-  assert.equal(
-    readStoredSession(storage, warning => warnings.push(warning)),
-    undefined
-  )
-  assert.equal(warnings.length, 1)
-  storage.failRead = true
-  assert.equal(readUploadedQuizzes(storage).available, false)
-})
-
 test('navigation stops at the end of questions and answers while preserving previous navigation', () => {
   const quiz = makeQuiz([2, 2])
   let state: PresentationState = { screen: 'grid', quizId: quiz.id }
@@ -246,28 +214,28 @@ test('navigation stops at the end of questions and answers while preserving prev
   assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 0, questionIndex: 0 })
 })
 
-test('session restoration replays questions at full duration and recovers invalid positions to grid', () => {
-  const quiz = makeQuiz([2])
-  const visible = restoreSession({ quizId: quiz.id, screen: 'question', roundIndex: 0, questionIndex: 1 }, quiz)
-  assert.deepEqual(visible, { screen: 'question', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
-  const migratedHidden = restoreSession(
-    { quizId: quiz.id, screen: 'hidden', roundIndex: 0, questionIndex: 0, hiddenReason: 'manual' },
-    quiz
-  )
-  assert.deepEqual(migratedHidden, { screen: 'question', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
-  const migratedLastHidden = restoreSession(
-    { quizId: quiz.id, screen: 'hidden', roundIndex: 0, questionIndex: 1, hiddenReason: 'expired' },
-    quiz
-  )
-  assert.deepEqual(migratedLastHidden, { screen: 'transition', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
-  assert.deepEqual(toStoredSession(migratedHidden), {
-    quizId: quiz.id,
-    screen: 'question',
-    roundIndex: 0,
-    questionIndex: 1,
-  })
-  const invalid = restoreSession({ quizId: quiz.id, screen: 'answer', roundIndex: 5, questionIndex: 0 }, quiz)
-  assert.deepEqual(invalid, { screen: 'grid', quizId: quiz.id })
+test('presentation URLs round-trip valid positions and reject invalid routes', () => {
+  const quiz = makeQuiz([2, 1])
+  const question = { screen: 'question', quizId: quiz.id, roundIndex: 0, questionIndex: 1 } as const
+  const answer = { screen: 'answer', quizId: quiz.id, roundIndex: 1, questionIndex: 0 } as const
+  const transition = { screen: 'transition', quizId: quiz.id, roundIndex: 0, questionIndex: 1 } as const
+  assert.equal(presentationPath(question), '/q/test-quiz/r/1/q/2')
+  assert.equal(presentationPath(answer), '/q/test-quiz/r/2/a/1')
+  assert.equal(presentationPath(transition), '/q/test-quiz/r/1/q/end')
+  assert.deepEqual(presentationFromRoute(quiz, '1', 'q', '2'), question)
+  assert.deepEqual(presentationFromRoute(quiz, '2', 'a', '1'), answer)
+  assert.deepEqual(presentationFromRoute(quiz, '1', 'q', 'end'), transition)
+  for (const value of ['0', '-1', '01', '1.5', '3', '9007199254740992']) {
+    assert.equal(roundIndexFromRoute(value, quiz), undefined)
+  }
+  for (const [round, mode, position] of [
+    ['1', 'q', '0'],
+    ['1', 'q', '3'],
+    ['1', 'a', 'end'],
+    ['1', 'invalid', '1'],
+    ['2', 'a', '2'],
+  ])
+    assert.equal(presentationFromRoute(quiz, round, mode, position), undefined)
 })
 
 test('deadline timer pauses by remaining time, resumes against a new deadline, and expires once', () => {
