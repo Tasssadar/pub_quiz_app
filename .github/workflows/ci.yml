@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request_target:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, typecheck, and core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  docker:
+    name: Docker build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --tag pub-quiz:ci .
+      - name: Verify the container serves the app
+        shell: bash
+        run: |
+          trap 'status=$?; if [ "$status" -ne 0 ]; then docker logs pub-quiz-ci || true; fi; docker rm -f pub-quiz-ci >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name pub-quiz-ci --publish 127.0.0.1:8080:8080 pub-quiz:ci
+
+          ready=false
+          for ((attempt = 1; attempt <= 30; attempt++)); do
+            if curl --fail --silent http://127.0.0.1:8080/ --output "$RUNNER_TEMP/index.html"; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            echo 'Container did not become ready'
+            exit 1
+          fi
+
+          grep -Fq '<title>Pub kvíz</title>' "$RUNNER_TEMP/index.html"
+          asset_path=$(grep -oE 'src="/_nuxt/[^" ]+\.js"' "$RUNNER_TEMP/index.html" | head -n 1 | cut -d '"' -f 2)
+          test -n "$asset_path"
+          curl --fail --silent --show-error --dump-header "$RUNNER_TEMP/asset-headers" \
+            --output "$RUNNER_TEMP/app.js" "http://127.0.0.1:8080$asset_path"
+          grep -Eiq '^content-type:.*(javascript|ecmascript)' "$RUNNER_TEMP/asset-headers"
+          test -s "$RUNNER_TEMP/app.js"
+
+  e2e:
+    name: Playwright E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
