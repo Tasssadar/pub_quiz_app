@@ -1,0 +1,233 @@
+schema_version: 1
+id: czech-fairytales
+title: Pub kvíz o českých pohádkách a filmech
+rules: >-
+  V každém kole je deset otevřených otázek za jeden bod a jedna bonusová tipovačka.
+  Bod za tipovačku získá tým s nejbližším odhadem. Při shodě získají bod všechny
+  týmy se stejně blízkým odhadem.
+default_duration_seconds: 60
+rounds:
+  - title: Česká pohádková klasika
+    questions:
+      - type: regular
+        question: Jak se jmenuje Popelčin kůň ve filmu <i>Tři oříšky pro Popelku?</i>
+        answer: Jurášek
+      - type: regular
+        question: Za koho se král Miroslav vydává na dvoře princezny Krasomily v <i>Pyšné princezně</i>?
+        answer: Za zahradníka.
+      - type: regular
+        question: Jak se jmenuje mladý čert, kterého Lucifer pošle na zem v pohádce <i>S čerty nejsou žerty?</i>
+        answer: Janek
+      - type: regular
+        question: Kterou surovinu považuje Maruška za cennější než zlato v pohádce <i>Byl jednou jeden král…</i>?
+        answer: Sůl
+      - type: regular
+        question: Do čeho se převlékne princezna Lada, když v <i>Princezně se zlatou hvězdou</i> utíká před králem Kazisvětem?
+        answer: Do myšího kožíšku.
+      - type: regular
+        question: Co Jiřík ochutná ve <i>Zlatovlásce</i> z roku 1973, aby porozuměl řeči zvířat?
+        answer: Kousek kouzelné ryby.
+      - type: regular
+        question: Jak se jmenuje princezna, která v pohádce <i>Tři veteráni</i> ukradne kouzelné dary?
+        answer: Bosana
+      - type: regular
+        question: Jaké řemeslo provozuje Drnec v pohádce <i>Lotrando a Zubejda</i>?
+        answer: Dřevorubectví.
+        answer_notes: Uzná se dřevorubec.
+      - type: regular
+        question: Jak se jmenuje princ, který se vydá hledat Večernici v pohádce <i>Princ a Večernice</i>?
+        answer: Velen
+      - type: regular
+        question: Jak se jmenuje princezna, která se má v pohádce <i>Jak se budí princezny</i> píchnout o trn a usnout?
+        answer: Růženka
+      - type: guess
+        question: Kterého dne, měsíce a roku měly <i>Tři oříšky pro Popelku</i> oficiální distribuční premiéru?
+        answer: 16. listopadu 1973.
+        answer_notes: Rozhoduje nejmenší rozdíl ve dnech.
+        source: Národní filmový archiv
+  - title: Vánoční televizní pohádky
+    questions:
+      - type: regular
+        question: Jaký plod spadne na zem ze stromu poznání v pohádce <i>Anděl Páně 2</i>?
+        answer: Jablko.
+      - type: regular
+        question: V předvečer kterého svátku se Petronel a Uriáš vydají v <i>Andělu Páně 2</i> hledat ztracený plod?
+        answer: Svatého Mikuláše.
+      - type: regular
+        question: Jak se jmenuje hvězda, která se spřátelí s učitelem Václavem v pohádce <i>O vánoční hvězdě</i>?
+        answer: Denička
+      - type: regular
+        question: Kterému zimnímu sportu se věnuje princezna na zamrzlém jezeře v pohádce <i>O vánoční hvězdě</i>?
+        answer: Bruslení.
+      - type: regular
+        question: Jak se jmenuje zloděj zapletený do krádeže klíče v pohádce <i>Klíč svatého Petra</i>?
+        answer: Vilém
+      - type: regular
+        question: Kam spadne trojice hrdinů při přetahování o uloupené věci v <i>Klíči svatého Petra</i>?
+        answer: Do zámeckého rybníka.
+      - type: regular
+        question: Jak se jmenuje princ, kterému sudičky předpovědí sňatek s Josefínou v pohádce <i>Jak si nevzít princeznu</i>?
+        answer: Leopold
+      - type: regular
+        question: Jak se jmenuje mladý muž, který se před Vánoci vrátí z ciziny v televizní pohádce <i>Dvanáct měsíčků</i> z roku 2012?
+        answer: Karel
+      - type: regular
+        question: Jaké řemeslo provozuje bývalý loupežník Karaba v pohádce <i>Tajemství staré bambitky 2</i>?
+        answer: Hrnčířství.
+        answer_notes: Uzná se hrnčíř.
+      - type: regular
+        question: Kdo režíroval pohádku <i>Krakonošovo tajemství</i>?
+        answer: Peter Bebjak
+      - type: guess
+        question: Kolik diváků ve věku 15 a více let podle výroční analýzy ČT1 sledovalo <i>Krakonošovo tajemství</i> v televizi živě nebo ze záznamu do tří dnů od premiéry? Tip uvádějte v tisících.
+        answer: 3 492 tisíc diváků (3 492 000).
+        source: Česká televize
+  - title: České komedie a vánoční stálice
+    questions:
+      - type: regular
+        question: Ze které země pocházejí plastové lžičky, které se v <i>Pelíšcích</i> zkroutí v horkém nápoji?
+        answer: Z Východního Německa (NDR).
+      - type: regular
+        question: Jak se jmenuje horská chalupa, na kterou jezdí tatínci ve filmu <i>S tebou mě baví svět</i>?
+        answer: Apalucha
+      - type: regular
+        question: Jak se jmenuje závozník řidiče Pávka ve filmu <i>Vesničko má středisková</i>? Stačí křestní jméno.
+        answer: Otík (Otík Rákosník)
+      - type: regular
+        question: Čím se živí Dalibor Vrána ve filmu <i>Vrchní, prchni!</i>, než začne inkasovat peníze od hostů restaurací?
+        answer: Je knihkupec.
+      - type: regular
+        question: Jakému umění se profesionálně věnuje Vaškova maminka Anna ve filmu <i>Jak vytrhnout velrybě stoličku</i>?
+        answer: Baletu.
+        answer_notes: Uzná se baletka.
+      - type: regular
+        question: Jak se jmenuje učitel, který nastoupí do chlapecké třídy v <i>Obecné škole</i>?
+        answer: Igor Hnízdo
+      - type: regular
+        question: Jak se ve filmu <i>Jáchyme, hoď ho do stroje!</i> jmenuje tabulka, která Františku Koudelkovi předpovídá šťastné a nešťastné dny?
+        answer: Kondiciogram.
+      - type: regular
+        question: Jaký hudební nástroj hraje František Louka ve filmu <i>Kolja</i>?
+        answer: Violoncello.
+      - type: regular
+        question: Během které války se odehrává příběh filmu <i>Musíme si pomáhat</i>?
+        answer: Během druhé světové války.
+      - type: regular
+        question: Která dvojice scenáristů napsala komedii <i>Marečku, podejte mi pero!</i>?
+        answer: Zdeněk Svěrák a Ladislav Smoljak.
+      - type: guess
+        question: Kolik minut uvádí Filmový přehled Národního filmového archivu jako stopáž filmu <i>Pelíšky</i>?
+        answer: 115 minut.
+        source: Národní filmový archiv
+  - title: Kdo koho hrál
+    questions:
+      - type: regular
+        question: Kdo hrál Popelku ve filmu <i>Tři oříšky pro Popelku</i> i Večernici v pohádce <i>Princ a Večernice</i>?
+        answer: Libuše Šafránková
+      - type: regular
+        question: Kdo hrál anděla Petronela ve filmu <i>Anděl Páně</i>?
+        answer: Ivan Trojan
+      - type: regular
+        question: Kdo hrál Lucifera v pohádce <i>S čerty nejsou žerty</i>?
+        answer: Karel Heřmánek
+      - type: regular
+        question: Kdo hrál krále Já I. v pohádce <i>Byl jednou jeden král…</i>?
+        answer: Jan Werich
+      - type: regular
+        question: Kdo hrál prince po boku Heleny Vondráčkové v <i>Šíleně smutné princezně</i>?
+        answer: Václav Neckář
+      - type: regular
+        question: Kdo hrál Šebka, otce Michala, ve filmu <i>Pelíšky</i>?
+        answer: Miroslav Donutil
+      - type: regular
+        question: Kdo hrál malého Vaška ve filmu <i>Jak vytrhnout velrybě stoličku</i>?
+        answer: Tomáš Holý
+      - type: regular
+        question: Kdo hrál dědu Komárka ve filmu <i>Na samotě u lesa</i>?
+        answer: Josef Kemr
+      - type: regular
+        question: Kterého doktora hrál Rudolf Hrušínský ve filmu <i>Vesničko má středisková</i>? Stačí příjmení.
+        answer: Doktor Skružný.
+      - type: regular
+        question: Kdo hrál falešného vrchního Dalibora Vránu ve filmu <i>Vrchní, prchni!</i>?
+        answer: Josef Abrhám
+      - type: guess
+        question: Kterého dne, měsíce a roku se narodila herečka Libuše Šafránková?
+        answer: 7. června 1953.
+        answer_notes: Rozhoduje nejmenší rozdíl ve dnech.
+        source: Česká televize
+  - title: Poznej film podle hlášky nebo písničky
+    questions:
+      - type: regular
+        question: Ve které pohádce zazní hláška „Odvolávám, co jsem odvolal, a slibuji, co jsem slíbil“?
+        answer: <i>Byl jednou jeden král…</i>
+      - type: regular
+        question: Z které komedie je hláška „Hliník se odstěhoval do Humpolce“?
+        answer: <i>Marečku, podejte mi pero!</i>
+      - type: regular
+        question: Z které komedie je hláška „Chčije a chčije“?
+        answer: <i>Na samotě u lesa</i>
+      - type: regular
+        question: Ve které komedii zazní hláška „Tento způsob léta zdá se mi poněkud nešťastným“?
+        answer: <i>Rozmarné léto</i>
+      - type: regular
+        question: Ve které pohádce zazní hláška „Máchale, spadlo ti to“?
+        answer: <i>S čerty nejsou žerty</i>
+      - type: regular
+        question: Ze kterého muzikálu je píseň <i>Lásko má, já stůň</i>?
+        answer: <i>Noc na Karlštejně</i>
+      - type: regular
+        question: Ze které pohádky je píseň <i>Dělání</i>?
+        answer: <i>Princové jsou na draka</i>
+      - type: regular
+        question: Ze kterého filmu je píseň <i>Hajný je lesa pán</i>?
+        answer: <i>Ať žijí duchové!</i>
+      - type: regular
+        question: Ze které pohádky je píseň <i>Není nutno</i>?
+        answer: <i>Tři veteráni</i>
+      - type: regular
+        question: Z které komedie je úvodní píseň <i>Severní vítr</i>?
+        answer: <i>Vrchní, prchni!</i>
+      - type: guess
+        question: Kterého dne, měsíce a roku proběhla slavnostní premiéra muzikálu <i>Noc na Karlštejně</i> v pražském kině Blaník?
+        answer: 28. března 1974.
+        answer_notes: Rozhoduje nejmenší rozdíl ve dnech.
+        source: Národní filmový archiv
+  - title: Večerníčky
+    questions:
+      - type: regular
+        question: Z klobouku kterého kouzelníka vylézají Bob a Bobek?
+        answer: Pokustón
+      - type: regular
+        question: Jak se jmenuje syn Rumcajse a Manky?
+        answer: Cipísek
+      - type: regular
+        question: 'Doplňte dvě slova do názvu večerníčku o Křemílkovi a Vochomůrkovi: <i>Pohádky z … a …</i>'
+        answer: Mechu a kapradí.
+      - type: regular
+        question: Jak se jmenuje holčička, která se stará o maxipsa Fíka?
+        answer: Ája
+      - type: regular
+        question: Jak se jmenuje pes ze seriálu <i>Mach a Šebestová</i>?
+        answer: Jonatán
+      - type: regular
+        question: Který pták v <i>Krkonošských pohádkách</i> varuje Krakonoše před Trautenberkovými plány?
+        answer: Sojka.
+      - type: regular
+        question: Jak se jmenuje vodník ze seriálu <i>Říkání o víle Amálce</i>?
+        answer: Kebule
+      - type: regular
+        question: Jak se jmenují tři medvědí sourozenci z večerníčku <i>Méďové</i>?
+        answer: Vojta, Kuba a Matěj.
+        answer_notes: Pořadí je libovolné.
+      - type: regular
+        question: Jak se jmenuje soused dědy Lebedy v seriálu <i>Jája a Pája</i>?
+        answer: Krkovička
+      - type: regular
+        question: Jak se jmenují dva kutilové, kteří své opravy obvykle zakončí typickým gestem „A je to!“?
+        answer: Pat a Mat.
+      - type: guess
+        question: Kterého dne, měsíce a roku odvysílala Československá televize první pohádku pod názvem <i>Večerníček</i>?
+        answer: 2. ledna 1965.
+        answer_notes: Rozhoduje nejmenší rozdíl ve dnech.
+        source: Česká televize

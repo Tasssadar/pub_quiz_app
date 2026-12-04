@@ -1,0 +1,39 @@
+{
+  "name": "pub-quiz",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 0.0.0.0",
+    "build": "tsx scripts/validate-quizzes.ts && nuxt generate",
+    "lint": "eslint .",
+    "lint-fix": "eslint . --fix",
+    "typecheck": "nuxt prepare && vue-tsc --noEmit -p tsconfig.typecheck.json",
+    "test": "tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium",
+    "preview": "nuxt preview --host 0.0.0.0",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.164",
+    "@nuxt/eslint": "^1.17.0",
+    "@nuxt/ui": "^4.0.0",
+    "@prettier/plugin-pug": "^3.6.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-prettier": "^5.5.7",
+    "eslint-plugin-vue": "^10.13.0",
+    "nuxt": "^4.0.0",
+    "prettier": "^3.10.2",
+    "ultrahtml": "^1.7.0",
+    "vue-tsc": "^3.3.14",
+    "yaml": "^2.8.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "sass": "^1.108.2",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

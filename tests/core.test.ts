@@ -1,0 +1,343 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { paginateAnswerCards, AnswerCardLayoutError } from '../app/utils/answer-card-layout'
+import { DeadlineTimer, type TimerScheduler } from '../app/utils/deadline-timer'
+import { resolveQuizCatalog } from '../app/utils/quiz-catalog'
+import { navigate, restoreSession, toStoredSession, type PresentationState } from '../app/utils/session-navigation'
+import {
+  readStoredSession,
+  readUploadedQuizzes,
+  SESSION_KEY,
+  UPLOADS_KEY,
+  writeStoredSession,
+  writeUploadedQuizzes,
+  type StorageLike,
+  type StoredQuiz,
+} from '../app/utils/quiz-storage'
+import { getIndexedQuestions, parseQuizYaml, QuizValidationError } from '../app/utils/quiz-validation'
+import type { Quiz } from '../app/types/quiz'
+
+const bundledSource = readFileSync(new URL('../quizzes/czech-fairytales.yaml', import.meta.url), 'utf8')
+const bundledQuiz = parseQuizYaml(bundledSource)
+
+function makeQuiz(questionCounts: number[], id = 'test-quiz'): Quiz {
+  return {
+    schema_version: 1,
+    id,
+    title: 'Testovací kvíz',
+    default_duration_seconds: 60,
+    rounds: questionCounts.map((count, roundIndex) => ({
+      title: `Kolo ${roundIndex + 1}`,
+      questions: Array.from({ length: count }, (_, questionIndex) => ({
+        type: questionIndex === count - 1 ? ('guess' as const) : ('regular' as const),
+        question: `Otázka ${roundIndex + 1}.${questionIndex + 1}`,
+        answer: `Odpověď ${roundIndex + 1}.${questionIndex + 1}`,
+      })),
+    })),
+  }
+}
+
+function yamlFor(id: string, title = 'Test') {
+  return `schema_version: 1\nid: ${id}\ntitle: ${title}\ndefault_duration_seconds: 60\nrounds:\n  - title: Kolo\n    questions:\n      - type: regular\n        question: Testovací otázka\n        answer: Testovací odpověď\n`
+}
+
+class MemoryStorage implements StorageLike {
+  values = new Map<string, string>()
+  failRead = false
+  failWrite = false
+
+  getItem(key: string): string | null {
+    if (this.failRead) throw new Error('read failed')
+    return this.values.get(key) ?? null
+  }
+
+  setItem(key: string, value: string): void {
+    if (this.failWrite) throw new Error('write failed')
+    this.values.set(key, value)
+  }
+}
+
+class FakeScheduler implements TimerScheduler {
+  callbacks = new Map<number, () => void>()
+  private nextId = 0
+
+  setInterval(callback: () => void): unknown {
+    const id = ++this.nextId
+    this.callbacks.set(id, callback)
+    return id
+  }
+
+  clearInterval(handle: unknown): void {
+    this.callbacks.delete(handle as number)
+  }
+
+  tick(): void {
+    for (const callback of [...this.callbacks.values()]) callback()
+  }
+}
+
+test('bundled quiz has six rounds, 66 ordered entries, and paired source answers', () => {
+  const entries = getIndexedQuestions(bundledQuiz)
+  assert.equal(bundledQuiz.rounds.length, 6)
+  assert.equal(entries.length, 66)
+  assert.deepEqual(
+    bundledQuiz.rounds.map(round => round.title),
+    [
+      'Česká pohádková klasika',
+      'Vánoční televizní pohádky',
+      'České komedie a vánoční stálice',
+      'Kdo koho hrál',
+      'Poznej film podle hlášky nebo písničky',
+      'Večerníčky',
+    ]
+  )
+  assert.equal(entries.find(item => item.index === '2.3')?.question.answer, 'Denička')
+  assert.deepEqual(
+    entries.filter(item => item.question.type === 'guess').map(item => item.index),
+    ['1.11', '2.11', '3.11', '4.11', '5.11', '6.11']
+  )
+  assert.equal(entries.find(item => item.index === '1.11')?.question.source, 'Národní filmový archiv')
+  assert.equal(entries.find(item => item.index === '6.8')?.question.answer_notes, 'Pořadí je libovolné.')
+  assert.equal(entries.find(item => item.index === '1.8')?.question.answer_notes, 'Uzná se dřevorubec.')
+})
+
+test('YAML core strings are trimmed while internal text is retained', () => {
+  const source = `schema_version: 1\nid: '  sample-quiz  '\ntitle: '  Ukázka  '\ndefault_duration_seconds: 60\nrounds:\n  - title: '  První kolo  '\n    questions:\n      - type: ' regular '\n        question: |\n          První řádek\n          Druhý řádek\n        answer: 2024-07-16\n`
+  const quiz = parseQuizYaml(source)
+  assert.equal(quiz.id, 'sample-quiz')
+  assert.equal(quiz.title, 'Ukázka')
+  assert.equal(quiz.rounds[0].questions[0].type, 'regular')
+  assert.match(quiz.rounds[0].questions[0].question, /První řádek\nDruhý řádek/)
+  assert.equal(quiz.rounds[0].questions[0].answer, '2024-07-16')
+})
+
+test('YAML validator rejects invalid documents with actionable errors', () => {
+  const invalidSources = [
+    yamlFor('test-quiz').replace('title: Test\n', ''),
+    `${yamlFor('test-quiz')}extra: true\n`,
+    yamlFor('test-quiz').replace('schema_version: 1', 'schema_version: 1\nschema_version: 1'),
+    yamlFor('test-quiz').replace('title: Test', 'title: !custom Test'),
+    yamlFor('test-quiz')
+      .replace('title: Test', 'title: &title Test')
+      .replace('answer: Testovací odpověď', 'answer: *title'),
+    `${yamlFor('test-quiz')}---\nother: document\n`,
+    yamlFor('test-quiz').replace('default_duration_seconds: 60', 'default_duration_seconds: 0'),
+    yamlFor('test-quiz').replace('schema_version: 1', 'schema_version: 2'),
+    yamlFor('test-quiz').replace('type: regular', 'type: 42'),
+  ]
+  for (const source of invalidSources) assert.throws(() => parseQuizYaml(source), QuizValidationError)
+  assert.throws(
+    () => parseQuizYaml(yamlFor('test-quiz').replace('question: Testovací otázka', 'question:')),
+    /rounds\.0\.questions\.0\.question/
+  )
+})
+
+test('uploaded quiz persistence tolerates corrupt entries and preserves previous values on write failure', () => {
+  const storage = new MemoryStorage()
+  storage.values.set(
+    UPLOADS_KEY,
+    JSON.stringify({
+      saved: yamlFor('saved', 'Uložený'),
+      corrupt: 'not: [valid',
+    })
+  )
+  const loaded = readUploadedQuizzes(storage)
+  assert.equal(loaded.uploads.size, 1)
+  assert.equal(loaded.uploads.get('saved')?.quiz.title, 'Uložený')
+  assert.match(loaded.warnings[0], /corrupt/)
+
+  const next = new Map(loaded.uploads)
+  next.set('other', { quiz: parseQuizYaml(yamlFor('other')), source: yamlFor('other') })
+  assert.equal(writeUploadedQuizzes(storage, next), true)
+  assert.equal(readUploadedQuizzes(storage).uploads.size, 2)
+  storage.failWrite = true
+  assert.equal(writeUploadedQuizzes(storage, loaded.uploads), false)
+  assert.equal(readUploadedQuizzes(storage).uploads.size, 2)
+})
+
+test('catalog applies bundled overrides and keeps uploaded-only quizzes sorted', () => {
+  const bundled: StoredQuiz[] = [
+    { quiz: makeQuiz([1], 'one'), source: 'bundled one' },
+    { quiz: makeQuiz([1], 'two'), source: 'bundled two' },
+  ]
+  const uploads = new Map<string, StoredQuiz>([
+    ['one', { quiz: { ...makeQuiz([2], 'one'), title: 'Přepsaný' }, source: 'uploaded one' }],
+    ['z-upload', { quiz: makeQuiz([1], 'z-upload'), source: 'z' }],
+    ['a-upload', { quiz: makeQuiz([1], 'a-upload'), source: 'a' }],
+  ])
+  const catalog = resolveQuizCatalog(bundled, uploads)
+  assert.deepEqual(
+    catalog.map(entry => entry.quiz.id),
+    ['one', 'two', 'a-upload', 'z-upload']
+  )
+  assert.equal(catalog[0].quiz.title, 'Přepsaný')
+  assert.equal(catalog[0].uploaded, true)
+  assert.equal(catalog[1].source, 'bundled two')
+})
+
+test('session storage validates restored values and catches storage failures', () => {
+  const storage = new MemoryStorage()
+  const session: PresentationState = {
+    screen: 'hidden',
+    quizId: 'test-quiz',
+    roundIndex: 0,
+    questionIndex: 0,
+    hiddenReason: 'expired',
+  }
+  assert.equal(writeStoredSession(storage, toStoredSession(session)), true)
+  assert.deepEqual(readStoredSession(storage), toStoredSession(session))
+  storage.values.set(SESSION_KEY, '{broken')
+  const warnings: string[] = []
+  assert.equal(
+    readStoredSession(storage, warning => warnings.push(warning)),
+    undefined
+  )
+  assert.equal(warnings.length, 1)
+  storage.failRead = true
+  assert.equal(readUploadedQuizzes(storage).available, false)
+})
+
+test('navigation follows the question, hidden, transition, answer, and grid sequence', () => {
+  const quiz = makeQuiz([2, 2])
+  let state: PresentationState = { screen: 'grid', quizId: quiz.id }
+  state = navigate(state, 'questions', quiz)
+  state = { ...state, roundIndex: 1 }
+  assert.equal(state.screen, 'question')
+  assert.equal(state.roundIndex, 1)
+
+  state = navigate(state, 'next', quiz)
+  assert.deepEqual(state, {
+    screen: 'hidden',
+    quizId: quiz.id,
+    roundIndex: 1,
+    questionIndex: 0,
+    hiddenReason: 'manual',
+  })
+  state = navigate(state, 'next', quiz)
+  assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
+  state = navigate(state, 'expire', quiz)
+  assert.equal(state.screen, 'hidden')
+  if (state.screen === 'hidden') assert.equal(state.hiddenReason, 'expired')
+  state = navigate(state, 'previous', quiz)
+  assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
+  state = navigate(state, 'next', quiz)
+  state = navigate(state, 'next', quiz)
+  assert.equal(state.screen, 'transition')
+  state = navigate(state, 'previous', quiz)
+  assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
+  state = navigate(state, 'next', quiz)
+  state = navigate(state, 'next', quiz)
+  state = navigate(state, 'next', quiz)
+  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 1, questionIndex: 0 })
+  state = navigate(state, 'next', quiz)
+  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
+  state = navigate(state, 'next', quiz)
+  assert.deepEqual(state, { screen: 'grid', quizId: quiz.id })
+})
+
+test('session restoration replays questions at full duration and recovers invalid positions to grid', () => {
+  const quiz = makeQuiz([2])
+  const visible = restoreSession({ quizId: quiz.id, screen: 'question', roundIndex: 0, questionIndex: 1 }, quiz)
+  assert.deepEqual(visible, { screen: 'question', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
+  const hidden = restoreSession(
+    { quizId: quiz.id, screen: 'hidden', roundIndex: 0, questionIndex: 0, hiddenReason: 'manual' },
+    quiz
+  )
+  assert.equal(hidden.screen, 'hidden')
+  const invalid = restoreSession({ quizId: quiz.id, screen: 'answer', roundIndex: 5, questionIndex: 0 }, quiz)
+  assert.deepEqual(invalid, { screen: 'grid', quizId: quiz.id })
+})
+
+test('deadline timer pauses by remaining time, resumes against a new deadline, and expires once', () => {
+  let now = 0
+  let expired = 0
+  const scheduler = new FakeScheduler()
+  const timer = new DeadlineTimer(() => now, scheduler)
+  const snapshots: number[] = []
+  timer.start(
+    1000,
+    () => expired++,
+    snapshot => snapshots.push(snapshot.remainingMs)
+  )
+  now = 400
+  scheduler.tick()
+  timer.pause()
+  assert.equal(timer.snapshot().remainingMs, 600)
+  assert.equal(timer.snapshot().paused, true)
+  now = 10000
+  scheduler.tick()
+  assert.equal(expired, 0)
+  timer.resume()
+  now = 10599
+  scheduler.tick()
+  assert.equal(timer.snapshot().remainingMs, 1)
+  now = 10600
+  scheduler.tick()
+  scheduler.tick()
+  assert.equal(expired, 1)
+  assert.ok(snapshots.length >= 4)
+})
+
+test('cancelled timer callbacks cannot expire a later question', () => {
+  let now = 0
+  let expired = 0
+  const scheduler = new FakeScheduler()
+  const timer = new DeadlineTimer(() => now, scheduler)
+  timer.start(100, () => expired++)
+  const oldCallback = [...scheduler.callbacks.values()][0]
+  timer.start(1000, () => expired++)
+  now = 200
+  oldCallback()
+  assert.equal(expired, 0)
+  assert.equal(timer.snapshot().remainingMs, 800)
+  timer.cancel()
+})
+
+test('print layout puts initial rounds 1–3 and 4–6 on paired card sides', () => {
+  const layout = paginateAnswerCards(bundledQuiz, { headingHeightMm: () => 10 })
+  assert.equal(layout.columnsPerSide, 3)
+  assert.equal(layout.answerLineWidthMm, 40)
+  assert.equal(layout.pages.length, 2)
+  const titles = layout.sides.map(side =>
+    side.columns.flatMap(column => column.categories.map(category => category.title))
+  )
+  assert.deepEqual(
+    titles[0],
+    bundledQuiz.rounds.slice(0, 3).map(round => round.title)
+  )
+  assert.deepEqual(
+    titles[1],
+    bundledQuiz.rounds.slice(3).map(round => round.title)
+  )
+  for (const side of layout.sides) {
+    const rows = side.columns.flatMap(column =>
+      column.categories.flatMap(category => category.rows.map(row => row.index))
+    )
+    assert.equal(rows.length, 33)
+    assert.equal(new Set(rows).size, 33)
+  }
+})
+
+test('print pagination splits oversized categories, adds a blank reverse, and grows for long quizzes', () => {
+  const splitQuiz = makeQuiz([20])
+  const split = paginateAnswerCards(splitQuiz, { headingHeightMm: () => 10 })
+  assert.equal(split.pages.length, 2)
+  assert.equal(split.pages[1].cardSide?.columns.length, 0)
+  const parts = split.pages[0].cardSide!.columns.flatMap(column => column.categories)
+  assert.equal(parts.length, 2)
+  assert.equal(parts[1].continuation, true)
+  assert.equal(parts.flatMap(part => part.rows).length, 20)
+
+  const longQuiz = makeQuiz([20, 20, 20, 20, 20, 20])
+  const longLayout = paginateAnswerCards(longQuiz, { headingHeightMm: () => 10 })
+  assert.ok(longLayout.pages.length > 2)
+  assert.equal(longLayout.pages.at(-1)?.sheet, Math.ceil(longLayout.pages.length / 2))
+})
+
+test('print pagination reports titles, labels, or headings that cannot fit safely', () => {
+  const quiz = makeQuiz([1])
+  assert.throws(() => paginateAnswerCards(quiz, { titleHeightMm: 30 }), AnswerCardLayoutError)
+  assert.throws(() => paginateAnswerCards(quiz, { labelWidthMm: 160 }), AnswerCardLayoutError)
+  assert.throws(() => paginateAnswerCards(quiz, { headingHeightMm: () => 108 }), AnswerCardLayoutError)
+})
