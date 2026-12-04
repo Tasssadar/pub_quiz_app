@@ -168,6 +168,11 @@
     statusMessage.value = undefined
   }
 
+  function onQuizSelectChange(event: Event) {
+    const target = event.target
+    if (target instanceof HTMLSelectElement) selectQuiz(target.value)
+  }
+
   async function importQuiz(event: Event) {
     const input = event.target as HTMLInputElement
     const file = input.files?.[0]
@@ -272,280 +277,167 @@
   })
 </script>
 
-<template>
-  <UApp>
-    <div class="app-shell">
-      <header class="topbar">
-        <div v-if="view !== 'presentation'" class="brand">
-          <svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-            <path d="M24 3 45 24 24 45 3 24 24 3Z" stroke="currentColor" stroke-width="1.5" />
-            <path d="M24 9 39 24 24 39 9 24 24 9Z" stroke="currentColor" />
-            <path d="m17 29 7-15 7 15M19 25h10" stroke="currentColor" stroke-width="1.5" />
-          </svg>
-          <div><span class="brand-name">Pub kvíz</span><span class="brand-caption">České pohádky a filmy</span></div>
-        </div>
-        <div v-else class="slide-header">
-          <p class="slide-category">{{ slideCategoryLabel }}</p>
-          <span class="question-number">Otázka {{ indexedQuestion?.index }}</span>
-        </div>
-      </header>
+<template lang="pug">
+UApp
+  .app-shell
+    header.topbar
+      .brand(v-if="view !== 'presentation'")
+        svg.brand-mark(viewBox="0 0 48 48", fill="none", aria-hidden="true")
+          path(d="M24 3 45 24 24 45 3 24 24 3Z", stroke="currentColor", stroke-width="1.5")
+          path(d="M24 9 39 24 24 39 9 24 24 9Z", stroke="currentColor")
+          path(d="m17 29 7-15 7 15M19 25h10", stroke="currentColor", stroke-width="1.5")
+        div
+          span.brand-name Pub kvíz
+          span.brand-caption České pohádky a filmy
+      .slide-header(v-else)
+        p.slide-category {{ slideCategoryLabel }}
+        span.question-number Otázka {{ indexedQuestion?.index }}
 
-      <main class="content">
-        <section v-if="view === 'grid'" class="home" aria-labelledby="home-title">
-          <div class="home-intro">
-            <div>
-              <p class="eyebrow">
-                {{ activeQuiz.title }}
-              </p>
-              <h1 id="home-title" class="view-heading home-title">Vyberte si kolo</h1>
-              <p class="home-description">Vyberte kolo a spusťte otázky nebo přejděte přímo k odpovědím.</p>
-            </div>
-            <span class="home-kicker">{{ roundCountLabel }} · {{ questionCountLabel }}</span>
-          </div>
+    main.content
+      section.home(v-if="view === 'grid'", aria-labelledby="home-title")
+        .home-intro
+          div
+            p.eyebrow {{ activeQuiz.title }}
+            h1#home-title.view-heading.home-title Vyberte si kolo
+            p.home-description Vyberte kolo a spusťte otázky nebo přejděte přímo k odpovědím.
+          span.home-kicker {{ roundCountLabel }} · {{ questionCountLabel }}
 
-          <div class="home-tools" aria-label="Správa kvízů">
-            <label class="sr-only" for="quiz-select">Vybraný kvíz</label>
-            <select
-              id="quiz-select"
-              class="quiz-select"
-              :value="selectedQuizId"
-              @change="selectQuiz(($event.target as HTMLSelectElement).value)"
-            >
-              <option v-for="entry in quizEntries" :key="entry.quiz.id" :value="entry.quiz.id">
-                {{ entry.quiz.title }}{{ entry.uploaded ? ' · nahraný' : '' }}
-              </option>
-            </select>
-            <label for="yaml-file" class="file-label">Importovat YAML</label>
-            <input
-              id="yaml-file"
-              ref="fileInput"
-              class="file-picker"
-              type="file"
-              accept=".yaml,.yml,text/yaml"
-              @change="importQuiz"
-            />
-            <UButton type="button" color="neutral" variant="outline" class="button" @click="openPrintView">
-              Tisk odpovědních archů
-            </UButton>
-          </div>
+        .home-tools(aria-label="Správa kvízů")
+          label.sr-only(for="quiz-select") Vybraný kvíz
+          select#quiz-select.quiz-select(:value="selectedQuizId", @change="onQuizSelectChange")
+            option(v-for="entry in quizEntries", :key="entry.quiz.id", :value="entry.quiz.id")
+              | {{ entry.quiz.title }}{{ entry.uploaded ? ' · nahraný' : '' }}
+          label.file-label(for="yaml-file") Importovat YAML
+          input#yaml-file.file-picker(
+            ref="fileInput",
+            type="file",
+            accept=".yaml,.yml,text/yaml",
+            @change="importQuiz"
+          )
+          UButton.button(type="button", color="neutral", variant="outline", @click="openPrintView") Tisk odpovědních archů
 
-          <div v-if="uploaded.size" class="uploaded-list" aria-label="Nahrané kvízy">
-            <span>Uložené kvízy:</span>
-            <template v-for="entry in quizEntries.filter(item => item.uploaded)" :key="entry.quiz.id">
-              <span>{{ entry.quiz.title }}</span>
-              <UButton
-                type="button"
-                color="error"
-                variant="link"
-                class="delete-upload"
-                :aria-label="`Smazat uložený kvíz ${entry.quiz.title}`"
-                @click="deleteUpload(entry.quiz.id)"
-              >
-                Smazat
-              </UButton>
-            </template>
-          </div>
+        .uploaded-list(v-if="uploaded.size", aria-label="Nahrané kvízy")
+          span Uložené kvízy:
+          template(v-for="entry in quizEntries.filter(item => item.uploaded)", :key="entry.quiz.id")
+            span {{ entry.quiz.title }}
+            UButton.delete-upload(
+              type="button",
+              color="error",
+              variant="link",
+              :aria-label="`Smazat uložený kvíz ${entry.quiz.title}`",
+              @click="deleteUpload(entry.quiz.id)"
+            ) Smazat
 
-          <p
-            v-for="(warning, index) in startupWarnings"
-            :key="`warning-${index}`"
-            class="status-message warning"
-            role="status"
-          >
-            {{ warning }}
-          </p>
-          <p
-            v-if="statusMessage"
-            class="status-message"
-            :class="statusMessage.tone"
-            :role="statusMessage.tone === 'error' ? 'alert' : 'status'"
-          >
-            {{ statusMessage.text }}
-          </p>
-          <p v-if="activeQuiz.rules" class="rules">
-            {{ activeQuiz.rules }}
-          </p>
+        p.status-message.warning(v-for="(warning, index) in startupWarnings", :key="`warning-${index}`", role="status") {{ warning }}
+        p.status-message(
+          v-if="statusMessage",
+          :class="statusMessage.tone",
+          :role="statusMessage.tone === 'error' ? 'alert' : 'status'"
+        ) {{ statusMessage.text }}
+        p.rules(v-if="activeQuiz.rules") {{ activeQuiz.rules }}
 
-          <div class="cards">
-            <article
-              v-for="(round, roundIndex) in activeQuiz.rounds"
-              :key="`${activeQuiz.id}-${roundIndex}`"
-              class="card"
-            >
-              <p class="card-number">{{ roundIndex + 1 }}. kolo</p>
-              <h2 class="card-title">
-                {{ round.title }}
-              </h2>
-              <div class="card-actions">
-                <UButton
-                  type="button"
-                  color="neutral"
-                  class="button button-primary"
-                  @click="startRound(roundIndex, 'questions')"
-                >
-                  Otázky
-                </UButton>
-                <UButton
-                  type="button"
-                  color="neutral"
-                  variant="outline"
-                  class="button"
-                  @click="startRound(roundIndex, 'answers')"
-                >
-                  Odpovědi
-                </UButton>
-              </div>
-            </article>
-          </div>
-        </section>
+        .cards
+          article.card(v-for="(round, roundIndex) in activeQuiz.rounds", :key="`${activeQuiz.id}-${roundIndex}`")
+            p.card-number {{ roundIndex + 1 }}. kolo
+            h2.card-title {{ round.title }}
+            .card-actions
+              UButton.button.button-primary(
+                type="button",
+                color="neutral",
+                @click="startRound(roundIndex, 'questions')"
+              ) Otázky
+              UButton.button(
+                type="button",
+                color="neutral",
+                variant="outline",
+                @click="startRound(roundIndex, 'answers')"
+              ) Odpovědi
 
-        <AnswerCardPrint v-else-if="view === 'print'" :quiz="activeQuiz" @back="view = 'grid'" />
+      AnswerCardPrint(v-else-if="view === 'print'", :quiz="activeQuiz", @back="view = 'grid'")
 
-        <template v-else>
-          <div v-if="state.screen === 'question'" class="timer" aria-label="Zbývající čas">
-            <span class="timer-value" aria-live="off">{{ timerText }}</span>
-            <div
-              class="timer-track"
-              role="progressbar"
-              :aria-valuemin="0"
-              :aria-valuemax="Math.ceil(durationMs / 1000)"
-              :aria-valuenow="Math.ceil(remainingMs / 1000)"
-              aria-label="Zbývající čas"
-            >
-              <div class="timer-fill" :style="{ transform: `scaleX(${timerProgress})` }" />
-            </div>
-          </div>
+      template(v-else)
+        .timer(v-if="state.screen === 'question'", aria-label="Zbývající čas")
+          span.timer-value(aria-live="off") {{ timerText }}
+          .timer-track(
+            role="progressbar",
+            :aria-valuemin="0",
+            :aria-valuemax="Math.ceil(durationMs / 1000)",
+            :aria-valuenow="Math.ceil(remainingMs / 1000)",
+            aria-label="Zbývající čas"
+          )
+            .timer-fill(:style="{ transform: `scaleX(${timerProgress})` }")
 
-          <section
-            v-if="state.screen === 'transition'"
-            class="transition-view"
-            aria-labelledby="transition-title"
-            @click="onSlideSurfaceClick"
-          >
-            <h1 id="transition-title">Kolo otázek je u konce</h1>
-            <p>Pokračujte na odpovědi tohoto kvízu.</p>
-            <UButton type="button" color="neutral" class="button button-primary" @click="dispatch('next')">
-              Zobrazit odpovědi
-            </UButton>
-          </section>
+        section.transition-view(
+          v-if="state.screen === 'transition'",
+          aria-labelledby="transition-title",
+          @click="onSlideSurfaceClick"
+        )
+          h1#transition-title Kolo otázek je u konce
+          p Pokračujte na odpovědi tohoto kvízu.
+          UButton.button.button-primary(type="button", color="neutral", @click="dispatch('next')") Zobrazit odpovědi
 
-          <template v-else>
-            <div class="slide-content">
-              <section
-                class="slide mt-6 px-12"
-                :class="{ 'slide-answer-context': state.screen === 'answer' }"
-                aria-label="Otázka"
-                @click="onSlideSurfaceClick"
-              >
-                <div class="slide-inner">
-                  <!-- eslint-disable vue/no-v-html -->
-                  <div
-                    v-if="state.screen === 'question' || state.screen === 'answer'"
-                    class="question"
-                    role="heading"
-                    aria-level="1"
-                    v-html="renderQuizHtml(indexedQuestion?.question.question ?? '')"
-                  ></div>
-                  <!-- eslint-enable vue/no-v-html -->
-                  <div v-else-if="state.screen === 'hidden'">
-                    <p class="expired">
-                      {{ state.hiddenReason === 'expired' ? 'Čas vypršel' : '' }}
-                    </p>
-                    <p class="expired-note">Pokračujte na další otázku.</p>
-                  </div>
-                </div>
-              </section>
+        template(v-else)
+          .slide-content
+            section.slide.mt-6.px-12(
+              :class="{ 'slide-answer-context': state.screen === 'answer' }",
+              aria-label="Otázka",
+              @click="onSlideSurfaceClick"
+            )
+              .slide-inner
+                //- eslint-disable vue/no-v-html
+                .question(
+                  v-if="state.screen === 'question' || state.screen === 'answer'",
+                  role="heading",
+                  aria-level="1",
+                  v-html="renderQuizHtml(indexedQuestion?.question.question ?? '')"
+                )
+                //- eslint-enable vue/no-v-html
+                div(v-else-if="state.screen === 'hidden'")
+                  p.expired {{ state.hiddenReason === 'expired' ? 'Čas vypršel' : '' }}
+                  p.expired-note Pokračujte na další otázku.
 
-              <section
-                v-if="state.screen === 'answer'"
-                class="answer"
-                aria-label="Odpověď"
-                @click="onSlideSurfaceClick"
-              >
-                <!-- eslint-disable vue/no-v-html -->
-                <div class="answer-text" v-html="renderQuizHtml(indexedQuestion?.question.answer ?? '')"></div>
-                <!-- eslint-enable vue/no-v-html -->
-                <p v-if="indexedQuestion?.question.answer_notes" class="answer-detail">
-                  {{ indexedQuestion.question.answer_notes }}
-                </p>
-                <p v-if="indexedQuestion?.question.source" class="answer-detail">
-                  Zdroj: {{ indexedQuestion.question.source }}
-                </p>
-              </section>
-            </div>
-          </template>
+            section.answer(v-if="state.screen === 'answer'", aria-label="Odpověď", @click="onSlideSurfaceClick")
+              //- eslint-disable vue/no-v-html
+              .answer-text(v-html="renderQuizHtml(indexedQuestion?.question.answer ?? '')")
+              //- eslint-enable vue/no-v-html
+              p.answer-detail(v-if="indexedQuestion?.question.answer_notes") {{ indexedQuestion.question.answer_notes }}
+              p.answer-detail(v-if="indexedQuestion?.question.source") Zdroj: {{ indexedQuestion.question.source }}
 
-          <footer class="bottombar">
-            <UButton type="button" color="neutral" variant="outline" class="button" @click="returnToGrid">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                <path d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5M9.5 20v-6h5v6" />
-              </svg>
-              Přehled kol
-            </UButton>
-            <div class="slide-actions">
-              <UButton
-                v-if="state.screen === 'question'"
-                type="button"
-                color="neutral"
-                variant="outline"
-                class="button"
-                :aria-label="timerPaused ? 'Pokračovat v odpočítávání' : 'Pozastavit odpočítávání'"
-                @click="togglePause"
-              >
-                {{ timerPaused ? 'Pokračovat' : 'Pozastavit' }}
-              </UButton>
-              <UButton
-                type="button"
-                color="neutral"
-                variant="outline"
-                class="button icon-button"
-                :disabled="!canGoPrevious"
-                aria-label="Předchozí"
-                @click="dispatch('previous')"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path d="m14.5 5-7 7 7 7" />
-                </svg>
-              </UButton>
-              <UButton
-                type="button"
-                color="neutral"
-                class="button button-primary next-button"
-                :aria-label="
-                  state.screen === 'question'
-                    ? 'Skrýt otázku'
-                    : state.screen === 'hidden'
-                      ? 'Další otázka'
-                      : state.screen === 'transition'
-                        ? 'Zobrazit odpovědi'
-                        : 'Další odpověď'
-                "
-                @click="dispatch('next')"
-              >
-                <span class="next-label">{{
-                  state.screen === 'question'
-                    ? 'Skrýt otázku'
-                    : state.screen === 'hidden'
-                      ? 'Další otázka'
-                      : state.screen === 'transition'
-                        ? 'Zobrazit odpovědi'
-                        : 'Další odpověď'
-                }}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path d="m9.5 5 7 7-7 7" />
-                </svg>
-              </UButton>
-            </div>
-          </footer>
-        </template>
-      </main>
-      <p
-        v-if="view === 'presentation' && state.screen === 'hidden' && state.hiddenReason === 'expired'"
-        class="sr-only"
-        role="status"
-      >
-        Čas vypršel
-      </p>
-    </div>
-  </UApp>
+        footer.bottombar
+          UButton.button(type="button", color="neutral", variant="outline", @click="returnToGrid")
+            svg(viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="1.7", aria-hidden="true")
+              path(d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5M9.5 20v-6h5v6")
+            | Přehled kol
+          .slide-actions
+            UButton.button(
+              v-if="state.screen === 'question'",
+              type="button",
+              color="neutral",
+              variant="outline",
+              :aria-label="timerPaused ? 'Pokračovat v odpočítávání' : 'Pozastavit odpočítávání'",
+              @click="togglePause"
+            ) {{ timerPaused ? 'Pokračovat' : 'Pozastavit' }}
+            UButton.button.icon-button(
+              type="button",
+              color="neutral",
+              variant="outline",
+              :disabled="!canGoPrevious",
+              aria-label="Předchozí",
+              @click="dispatch('previous')"
+            )
+              svg(viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="1.8", aria-hidden="true")
+                path(d="m14.5 5-7 7 7 7")
+            UButton.button.button-primary.next-button(
+              type="button",
+              color="neutral",
+              :aria-label="state.screen === 'question' ? 'Skrýt otázku' : state.screen === 'hidden' ? 'Další otázka' : state.screen === 'transition' ? 'Zobrazit odpovědi' : 'Další odpověď'",
+              @click="dispatch('next')"
+            )
+              span.next-label {{ state.screen === 'question' ? 'Skrýt otázku' : state.screen === 'hidden' ? 'Další otázka' : state.screen === 'transition' ? 'Zobrazit odpovědi' : 'Další odpověď' }}
+              svg(viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="1.8", aria-hidden="true")
+                path(d="m9.5 5 7 7-7 7")
+    p.sr-only(
+      v-if="view === 'presentation' && state.screen === 'hidden' && state.hiddenReason === 'expired'",
+      role="status"
+    ) Čas vypršel
 </template>

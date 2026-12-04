@@ -32,6 +32,9 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@types/pug": "^2.0.10",
+    "@vue/language-plugin-pug": "^3.3.14",
+    "pug": "^3.0.4",
     "sass": "^1.108.2",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"

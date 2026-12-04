@@ -13,6 +13,11 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   typescript: {
     strict: true,
+    tsConfig: {
+      vueCompilerOptions: {
+        plugins: ['@vue/language-plugin-pug'],
+      },
+    },
   },
   eslint: {
     config: { stylistic: true },
