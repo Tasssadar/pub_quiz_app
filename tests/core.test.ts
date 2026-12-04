@@ -179,14 +179,22 @@ test('catalog applies bundled overrides and keeps uploaded-only quizzes sorted',
 test('session storage validates restored values and catches storage failures', () => {
   const storage = new MemoryStorage()
   const session: PresentationState = {
-    screen: 'hidden',
+    screen: 'question',
     quizId: 'test-quiz',
+    roundIndex: 0,
+    questionIndex: 0,
+  }
+  assert.equal(writeStoredSession(storage, toStoredSession(session)), true)
+  assert.deepEqual(readStoredSession(storage), toStoredSession(session))
+  const legacySession = {
+    quizId: 'test-quiz',
+    screen: 'hidden',
     roundIndex: 0,
     questionIndex: 0,
     hiddenReason: 'expired',
   }
-  assert.equal(writeStoredSession(storage, toStoredSession(session)), true)
-  assert.deepEqual(readStoredSession(storage), toStoredSession(session))
+  storage.values.set(SESSION_KEY, JSON.stringify(legacySession))
+  assert.deepEqual(readStoredSession(storage), legacySession)
   storage.values.set(SESSION_KEY, '{broken')
   const warnings: string[] = []
   assert.equal(
@@ -198,7 +206,7 @@ test('session storage validates restored values and catches storage failures', (
   assert.equal(readUploadedQuizzes(storage).available, false)
 })
 
-test('navigation follows the question, hidden, transition, answer, and grid sequence', () => {
+test('navigation stops at the end of questions and answers while preserving previous navigation', () => {
   const quiz = makeQuiz([2, 2])
   let state: PresentationState = { screen: 'grid', quizId: quiz.id }
   state = navigate(state, 'questions', quiz)
@@ -208,43 +216,56 @@ test('navigation follows the question, hidden, transition, answer, and grid sequ
 
   state = navigate(state, 'next', quiz)
   assert.deepEqual(state, {
-    screen: 'hidden',
+    screen: 'question',
     quizId: quiz.id,
     roundIndex: 1,
-    questionIndex: 0,
-    hiddenReason: 'manual',
+    questionIndex: 1,
   })
-  state = navigate(state, 'next', quiz)
-  assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
-  state = navigate(state, 'expire', quiz)
-  assert.equal(state.screen, 'hidden')
-  if (state.screen === 'hidden') assert.equal(state.hiddenReason, 'expired')
   state = navigate(state, 'previous', quiz)
-  assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
+  assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 0 })
   state = navigate(state, 'next', quiz)
   state = navigate(state, 'next', quiz)
   assert.equal(state.screen, 'transition')
+  const questionsEnded = state
+  state = navigate(state, 'next', quiz)
+  assert.equal(state, questionsEnded)
   state = navigate(state, 'previous', quiz)
   assert.deepEqual(state, { screen: 'question', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
   state = navigate(state, 'next', quiz)
-  state = navigate(state, 'next', quiz)
-  state = navigate(state, 'next', quiz)
-  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 1, questionIndex: 0 })
-  state = navigate(state, 'next', quiz)
-  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 1, questionIndex: 1 })
-  state = navigate(state, 'next', quiz)
+  assert.equal(state.screen, 'transition')
+  state = navigate(state, 'grid', quiz)
   assert.deepEqual(state, { screen: 'grid', quizId: quiz.id })
+  state = navigate(state, 'answers', quiz)
+  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 0, questionIndex: 0 })
+  state = navigate(state, 'next', quiz)
+  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
+  const finalAnswer = state
+  state = navigate(state, 'next', quiz)
+  assert.equal(state, finalAnswer)
+  state = navigate(state, 'previous', quiz)
+  assert.deepEqual(state, { screen: 'answer', quizId: quiz.id, roundIndex: 0, questionIndex: 0 })
 })
 
 test('session restoration replays questions at full duration and recovers invalid positions to grid', () => {
   const quiz = makeQuiz([2])
   const visible = restoreSession({ quizId: quiz.id, screen: 'question', roundIndex: 0, questionIndex: 1 }, quiz)
   assert.deepEqual(visible, { screen: 'question', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
-  const hidden = restoreSession(
+  const migratedHidden = restoreSession(
     { quizId: quiz.id, screen: 'hidden', roundIndex: 0, questionIndex: 0, hiddenReason: 'manual' },
     quiz
   )
-  assert.equal(hidden.screen, 'hidden')
+  assert.deepEqual(migratedHidden, { screen: 'question', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
+  const migratedLastHidden = restoreSession(
+    { quizId: quiz.id, screen: 'hidden', roundIndex: 0, questionIndex: 1, hiddenReason: 'expired' },
+    quiz
+  )
+  assert.deepEqual(migratedLastHidden, { screen: 'transition', quizId: quiz.id, roundIndex: 0, questionIndex: 1 })
+  assert.deepEqual(toStoredSession(migratedHidden), {
+    quizId: quiz.id,
+    screen: 'question',
+    roundIndex: 0,
+    questionIndex: 1,
+  })
   const invalid = restoreSession({ quizId: quiz.id, screen: 'answer', roundIndex: 5, questionIndex: 0 }, quiz)
   assert.deepEqual(invalid, { screen: 'grid', quizId: quiz.id })
 })

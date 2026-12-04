@@ -44,6 +44,7 @@
   const remainingMs = ref(0)
   const durationMs = ref(0)
   const timerPaused = ref(false)
+  const timerExpired = ref(false)
   const fileInput = ref<HTMLInputElement>()
   const storageWarningShown = ref(false)
   const timer = new DeadlineTimer()
@@ -89,9 +90,21 @@
   const timerProgress = computed(() =>
     durationMs.value ? Math.max(0, Math.min(1, remainingMs.value / durationMs.value)) : 0
   )
+  const isLastQuestion = computed(() => {
+    const current = state.value
+    return (
+      current.screen === 'question' &&
+      current.questionIndex === (activeQuiz.value.rounds[current.roundIndex]?.questions.length ?? 0) - 1
+    )
+  })
+  const nextActionLabel = computed(() => {
+    if (state.value.screen === 'question') return isLastQuestion.value ? 'Dokončit otázky' : 'Další otázka'
+    if (state.value.screen === 'transition') return 'Konec otázek'
+    return 'Další odpověď'
+  })
   const canGoPrevious = computed(() => {
     const current = state.value
-    if (current.screen === 'hidden' || current.screen === 'transition') return true
+    if (current.screen === 'transition') return true
     return (current.screen === 'question' || current.screen === 'answer') && current.questionIndex > 0
   })
 
@@ -125,7 +138,9 @@
       getQuestionDuration(quiz, question) * 1000,
       () => {
         if (state.value.screen !== 'question') return
-        activateState(navigate(state.value, 'expire', quiz))
+        remainingMs.value = 0
+        timerPaused.value = false
+        timerExpired.value = true
       },
       applyTimerSnapshot
     )
@@ -139,6 +154,7 @@
     remainingMs.value = 0
     durationMs.value = 0
     timerPaused.value = false
+    timerExpired.value = false
     if (nextState.screen === 'question') startQuestionTimer(activeQuiz.value, nextState)
     persistSession(nextState)
   }
@@ -266,8 +282,7 @@
     state.value = restored
     view.value = restored.screen === 'grid' ? 'grid' : 'presentation'
     if (restored.screen === 'question') startQuestionTimer(activeQuiz.value, restored)
-    if (!session || session.quizId !== restoreId || (restored.screen === 'grid' && session.screen !== 'grid'))
-      persistSession(restored)
+    if (!session || session.quizId !== restoreId || restored.screen !== session.screen) persistSession(restored)
     document.addEventListener('keydown', onKeyboard)
   })
 
@@ -357,7 +372,7 @@ UApp
 
       template(v-else)
         .timer(v-if="state.screen === 'question'", aria-label="Zbývající čas")
-          span.timer-value(aria-live="off") {{ timerText }}
+          span.timer-value(:class="{ 'timer-expired': timerExpired }", aria-live="off") {{ timerText }}
           .timer-track(
             role="progressbar",
             :aria-valuemin="0",
@@ -373,8 +388,7 @@ UApp
           @click="onSlideSurfaceClick"
         )
           h1#transition-title Kolo otázek je u konce
-          p Pokračujte na odpovědi tohoto kvízu.
-          UButton.button.button-primary(type="button", color="neutral", @click="dispatch('next')") Zobrazit odpovědi
+          p Odpovědi můžete spustit z přehledu kol.
 
         template(v-else)
           .slide-content
@@ -392,10 +406,6 @@ UApp
                   v-html="renderQuizHtml(indexedQuestion?.question.question ?? '')"
                 )
                 //- eslint-enable vue/no-v-html
-                div(v-else-if="state.screen === 'hidden'")
-                  p.expired {{ state.hiddenReason === 'expired' ? 'Čas vypršel' : '' }}
-                  p.expired-note Pokračujte na další otázku.
-
             section.answer(v-if="state.screen === 'answer'", aria-label="Odpověď", @click="onSlideSurfaceClick")
               //- eslint-disable vue/no-v-html
               .answer-text(v-html="renderQuizHtml(indexedQuestion?.question.answer ?? '')")
@@ -410,7 +420,7 @@ UApp
             | Přehled kol
           .slide-actions
             UButton.button(
-              v-if="state.screen === 'question'",
+              v-if="state.screen === 'question' && !timerExpired",
               type="button",
               color="neutral",
               variant="outline",
@@ -430,14 +440,11 @@ UApp
             UButton.button.button-primary.next-button(
               type="button",
               color="neutral",
-              :aria-label="state.screen === 'question' ? 'Skrýt otázku' : state.screen === 'hidden' ? 'Další otázka' : state.screen === 'transition' ? 'Zobrazit odpovědi' : 'Další odpověď'",
+              :aria-label="nextActionLabel",
               @click="dispatch('next')"
             )
-              span.next-label {{ state.screen === 'question' ? 'Skrýt otázku' : state.screen === 'hidden' ? 'Další otázka' : state.screen === 'transition' ? 'Zobrazit odpovědi' : 'Další odpověď' }}
+              span.next-label {{ nextActionLabel }}
               svg(viewBox="0 0 24 24", fill="none", stroke="currentColor", stroke-width="1.8", aria-hidden="true")
                 path(d="m9.5 5 7 7-7 7")
-    p.sr-only(
-      v-if="view === 'presentation' && state.screen === 'hidden' && state.hiddenReason === 'expired'",
-      role="status"
-    ) Čas vypršel
+    p.sr-only(v-if="view === 'presentation' && timerExpired", role="status") Čas vypršel
 </template>

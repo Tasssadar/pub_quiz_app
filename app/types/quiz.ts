@@ -38,3 +38,7 @@ export interface StoredSession {
   questionIndex?: number
   hiddenReason?: 'expired' | 'manual'
 }
+
+export type WritableStoredSession = Omit<StoredSession, 'screen' | 'hiddenReason'> & {
+  screen: Exclude<StoredSession['screen'], 'hidden'>
+}

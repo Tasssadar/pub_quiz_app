@@ -1,5 +1,5 @@
 import { parseQuizYaml } from './quiz-validation'
-import type { Quiz, StoredSession } from '../types/quiz'
+import type { Quiz, StoredSession, WritableStoredSession } from '../types/quiz'
 
 export const UPLOADS_KEY = 'pub-quiz.uploads.v1'
 export const SESSION_KEY = 'pub-quiz.session.v1'
@@ -121,7 +121,7 @@ export function readStoredSession(
   }
 }
 
-export function writeStoredSession(storage: StorageLike | undefined, session: StoredSession): boolean {
+export function writeStoredSession(storage: StorageLike | undefined, session: WritableStoredSession): boolean {
   if (!storage) return false
   try {
     storage.setItem(SESSION_KEY, JSON.stringify(session))

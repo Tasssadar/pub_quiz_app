@@ -22,7 +22,6 @@ $font-size-question-number: clamp(1.2rem, 1.8vw, 2rem);
 $font-size-question: clamp(2.2rem, 5.25vw, 6.00rem);
 $font-size-answer: clamp(2.5rem, 4.7vw, 6.2rem);
 $font-size-answer-detail: clamp(1rem, 2.4vw, 3.25rem);
-$font-size-expired: clamp(2.2rem, 4.25vw, 4.5rem);
 $font-size-timer: clamp(1.35rem, 3.0vw, 3.9rem);
 $font-size-transition-title: clamp(2.3rem, 4vw, 4.5rem);
 $font-size-transition-copy: 1.1rem;
@@ -539,6 +538,16 @@ select:focus-visible {
   font-weight: 750;
 }
 
+.timer-expired {
+  animation: timer-blink 1s ease-in-out infinite;
+}
+
+@keyframes timer-blink {
+  50% {
+    opacity: .25;
+  }
+}
+
 .timer-track {
   flex: 1;
   height: 7px;
@@ -558,16 +567,6 @@ select:focus-visible {
   font-size: $font-size-small;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.expired {
-  font: 400 $font-size-expired / 1.1 $font-serif;
-}
-
-.expired-note {
-  margin-top: 1rem;
-  color: var(--muted);
-  font-size: $font-size-answer-detail;
 }
 
 .transition-view {
@@ -961,6 +960,10 @@ select:focus-visible {
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
+  }
+
+  .timer-expired {
+    animation: none !important;
   }
 }
 

@@ -202,7 +202,7 @@ rounds:
         question: Jak se jmenuje syn Rumcajse a Manky?
         answer: Cipísek
       - type: regular
-        question: 'Doplňte dvě slova do názvu večerníčku o Křemílkovi a Vochomůrkovi: <i>Pohádky z … a …</i>'
+        question: 'Doplňte dvě slova do názvu večerníčku o Křemílkovi a Vochomůrkovi:<br><br> <i>Pohádky z … a …</i>'
         answer: Mechu a kapradí.
       - type: regular
         question: Jak se jmenuje holčička, která se stará o maxipsa Fíka?
