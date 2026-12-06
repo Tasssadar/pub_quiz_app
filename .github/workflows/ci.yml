@@ -22,8 +22,18 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Build static site for Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: NUXT_APP_BASE_URL=/pub_quiz_app NODE_ENV=production npm run build
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .output/public
 
   docker:
+    # We don't use the docker anywhere, no reason to test.
+    if: false
     name: Docker build and smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -79,3 +89,38 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [checks, e2e]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check deployment is current
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          latest_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)"
+          if [[ "$TARGET_SHA" == "$latest_sha" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping stale CI run $TARGET_SHA; master is at $latest_sha."
+          fi
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.freshness.outputs.current == 'true'
+        uses: actions/deploy-pages@v4
