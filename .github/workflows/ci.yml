@@ -27,7 +27,7 @@ jobs:
         run: NUXT_APP_BASE_URL=/pub_quiz_app NODE_ENV=production npm run build
       - name: Upload Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .output/public
 
@@ -123,4 +123,4 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         if: steps.freshness.outputs.current == 'true'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
