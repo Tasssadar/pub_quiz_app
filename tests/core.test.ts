@@ -3,12 +3,15 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { paginateAnswerCards, AnswerCardLayoutError } from '../app/utils/answer-card-layout'
 import { DeadlineTimer, type TimerScheduler } from '../app/utils/deadline-timer'
-import { resolveQuizCatalog } from '../app/utils/quiz-catalog'
+import { filterKnownQuizCatalog, resolveQuizCatalog } from '../app/utils/quiz-catalog'
 import { navigate, type PresentationState } from '../app/utils/session-navigation'
 import { presentationFromRoute, presentationPath, roundIndexFromRoute } from '../app/utils/quiz-routes'
 import {
   readUploadedQuizzes,
+  readKnownQuizzes,
+  KNOWN_QUIZZES_KEY,
   UPLOADS_KEY,
+  writeKnownQuizzes,
   writeUploadedQuizzes,
   type StorageLike,
   type StoredQuiz,
@@ -154,6 +157,23 @@ test('uploaded quiz persistence tolerates corrupt entries and preserves previous
   assert.equal(readUploadedQuizzes(storage).uploads.size, 2)
 })
 
+test('known quiz persistence tolerates malformed entries and writes sorted IDs', () => {
+  const storage = new MemoryStorage()
+  storage.values.set(KNOWN_QUIZZES_KEY, JSON.stringify(['czech-fairytales', 42, '', 'missing-quiz']))
+  const loaded = readKnownQuizzes(storage)
+  assert.deepEqual([...loaded.quizIds], ['czech-fairytales', 'missing-quiz'])
+  assert.equal(loaded.warnings.length, 2)
+
+  assert.equal(writeKnownQuizzes(storage, new Set(['z-quiz', 'a-quiz'])), true)
+  assert.deepEqual(JSON.parse(storage.values.get(KNOWN_QUIZZES_KEY) ?? 'null'), ['a-quiz', 'z-quiz'])
+  assert.deepEqual([...readKnownQuizzes(storage).quizIds], ['a-quiz', 'z-quiz'])
+
+  storage.values.set(KNOWN_QUIZZES_KEY, '{')
+  assert.match(readKnownQuizzes(storage).warnings[0], /poškozený/)
+  storage.failWrite = true
+  assert.equal(writeKnownQuizzes(storage, new Set(['quiz'])), false)
+})
+
 test('catalog applies bundled overrides and keeps uploaded-only quizzes sorted', () => {
   const bundled: StoredQuiz[] = [
     { quiz: makeQuiz([1], 'one'), source: 'bundled one' },
@@ -172,6 +192,23 @@ test('catalog applies bundled overrides and keeps uploaded-only quizzes sorted',
   assert.equal(catalog[0].quiz.title, 'Přepsaný')
   assert.equal(catalog[0].uploaded, true)
   assert.equal(catalog[1].source, 'bundled two')
+})
+
+test('picker catalog hides bundled quizzes until known while keeping uploads visible', () => {
+  const bundled: StoredQuiz[] = [
+    { quiz: makeQuiz([1], 'one'), source: 'bundled one' },
+    { quiz: makeQuiz([1], 'two'), source: 'bundled two' },
+  ]
+  const uploads = new Map<string, StoredQuiz>([['upload', { quiz: makeQuiz([1], 'upload'), source: 'uploaded' }]])
+  const entries = resolveQuizCatalog(bundled, uploads)
+  assert.deepEqual(
+    filterKnownQuizCatalog(entries, new Set()).map(entry => entry.quiz.id),
+    ['upload']
+  )
+  assert.deepEqual(
+    filterKnownQuizCatalog(entries, new Set(['two'])).map(entry => entry.quiz.id),
+    ['two', 'upload']
+  )
 })
 
 test('navigation stops at the end of questions and answers while preserving previous navigation', () => {

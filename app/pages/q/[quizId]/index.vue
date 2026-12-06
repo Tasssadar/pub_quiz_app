@@ -3,7 +3,7 @@
   import type { Quiz } from '../../../types/quiz'
   import { bundledQuizzes } from '../../../utils/bundled-quizzes'
   import { quizPath } from '../../../utils/quiz-routes'
-  import { getIndexedQuestions, parseQuizYaml } from '../../../utils/quiz-validation'
+  import { getIndexedQuestions } from '../../../utils/quiz-validation'
 
   const props = defineProps<{ quiz: Quiz }>()
   const router = useRouter()
@@ -13,7 +13,6 @@
     () => undefined
   )
   const activeQuiz = computed(() => props.quiz)
-  const selectedQuizId = computed(() => props.quiz.id)
   const roundCountLabel = computed(() => {
     const count = props.quiz.rounds.length
     return `${count} ${count === 1 ? 'kolo' : count > 1 && count < 5 ? 'kola' : 'kol'}`
@@ -22,41 +21,6 @@
     const count = getIndexedQuestions(props.quiz).length
     return `${count} ${count === 1 ? 'otázka' : count > 1 && count < 5 ? 'otázky' : 'otázek'}`
   })
-
-  function onQuizSelectChange(event: Event) {
-    const target = event.target
-    if (!(target instanceof HTMLSelectElement) || target.value === props.quiz.id) return
-    statusMessage.value = undefined
-    void router.push(quizPath(target.value))
-  }
-
-  async function importQuiz(event: Event) {
-    const input = event.target as HTMLInputElement
-    const file = input.files?.[0]
-    if (!file) return
-    try {
-      const source = await file.text()
-      const quiz = parseQuizYaml(source)
-      const nextUploads = new Map(uploaded.value)
-      nextUploads.set(quiz.id, { quiz, source })
-      if (!saveUploads(nextUploads)) {
-        statusMessage.value = {
-          text: 'Kvíz se nepodařilo uložit do tohoto prohlížeče. Nebyl importován.',
-          tone: 'error',
-        }
-        return
-      }
-      await router.push(quizPath(quiz.id))
-      statusMessage.value = { text: `Kvíz „${quiz.title}“ byl načten.`, tone: 'success' }
-    } catch (error) {
-      statusMessage.value = {
-        text: `Soubor nebyl importován.\n${error instanceof Error ? error.message : String(error)}`,
-        tone: 'error',
-      }
-    } finally {
-      input.value = ''
-    }
-  }
 
   function deleteUpload(id: string) {
     const nextUploads = new Map(uploaded.value)
@@ -96,13 +60,7 @@ section.home(aria-labelledby="home-title")
       p.home-description Spusťte otázky, odpovědi nebo otevřete přehled obojího.
     span.home-kicker {{ roundCountLabel }} · {{ questionCountLabel }}
 
-  .home-tools(aria-label="Správa kvízů")
-    label.sr-only(for="quiz-select") Vybraný kvíz
-    select#quiz-select.quiz-select(:value="selectedQuizId", @change="onQuizSelectChange")
-      option(v-for="entry in quizEntries", :key="entry.quiz.id", :value="entry.quiz.id")
-        | {{ entry.quiz.title }}{{ entry.uploaded ? ' · nahraný' : '' }}
-    label.file-label(for="yaml-file") Importovat YAML
-    input#yaml-file.file-picker(type="file", accept=".yaml,.yml,text/yaml", @change="importQuiz")
+  QuizCatalogControls(:current-quiz-id="props.quiz.id")
     UButton.button(type="button", color="neutral", variant="outline", @click="openPrintView") Tisk odpovědních archů
 
   .uploaded-list(v-if="uploaded.size", aria-label="Nahrané kvízy")
@@ -118,11 +76,6 @@ section.home(aria-labelledby="home-title")
       ) Smazat
 
   p.status-message.warning(v-for="(warning, index) in startupWarnings", :key="`warning-${index}`", role="status") {{ warning }}
-  p.status-message(
-    v-if="statusMessage",
-    :class="statusMessage.tone",
-    :role="statusMessage.tone === 'error' ? 'alert' : 'status'"
-  ) {{ statusMessage.text }}
   p.rules(v-if="activeQuiz.rules") {{ activeQuiz.rules }}
 
   .cards

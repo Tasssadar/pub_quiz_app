@@ -91,7 +91,37 @@ async function expectAnswerCardsToFit(page: Page) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
+  await page.goto('/?q=czech-fairytales')
+})
+
+test('quizzes stay hidden until opened by query or quiz route', async ({ page }) => {
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('/')
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('heading', { name: 'Vyberte kvíz' })).toBeVisible()
+  await expect(page.locator('#quiz-select option[value="czech-fairytales"]')).toHaveCount(0)
+  await expect(page.locator('#quiz-select')).toBeDisabled()
+
+  await page.goto('/?q=not-a-quiz')
+  await expect(page).toHaveURL('/?q=not-a-quiz')
+  await expect(page.getByRole('alert')).toContainText('není v tomto prohlížeči dostupný')
+  expect(await page.evaluate(() => localStorage.getItem('pub-quiz.known.v1'))).toBeNull()
+
+  await page.goto('/?q=czech-fairytales')
+  await expect(page).toHaveURL('/q/czech-fairytales')
+  await expect(page.locator('#quiz-select')).toHaveValue('czech-fairytales')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.known.v1') ?? '[]'))).toContain(
+    'czech-fairytales'
+  )
   await page.reload()
+  await expect(page.locator('#quiz-select')).toHaveValue('czech-fairytales')
+
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('/q/czech-fairytales/answer-card')
+  await expect(page.locator('.print-page')).toHaveCount(2)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.known.v1') ?? '[]'))).toContain(
+    'czech-fairytales'
+  )
 })
 
 test('host can advance through questions and return from the final answer', async ({ page }) => {
@@ -218,7 +248,7 @@ test('legacy saved sessions do not override the URL', async ({ page }) => {
       })
     )
   })
-  await page.goto('/')
+  await page.goto('/?q=czech-fairytales')
   await expect(page).toHaveURL('/q/czech-fairytales')
   await expect(page.getByRole('heading', { name: 'Vyberte si kolo' })).toBeVisible()
   await page.goto('/q/czech-fairytales/r/1/a/1')
@@ -361,6 +391,9 @@ rounds:
     .setInputFiles({ name: 'history.yaml', mimeType: 'text/yaml', buffer: Buffer.from(yaml) })
   await expect(page).toHaveURL('/q/history-quiz')
   await expect(page.getByRole('status')).toHaveText('Kvíz „Historie kvízu“ byl načten.')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pub-quiz.known.v1') ?? '[]'))).toContain(
+    'history-quiz'
+  )
   await page.goBack()
   await expect(page).toHaveURL('/q/czech-fairytales')
   await page.goBack()
@@ -401,7 +434,7 @@ test('category and print layouts remain usable on a narrow viewport', async ({ p
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
-  await page.reload()
+  await page.goto('/?q=czech-fairytales')
 
   await expect(page.locator('.card')).toHaveCount(6)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)

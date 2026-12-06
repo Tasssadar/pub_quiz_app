@@ -18,3 +18,10 @@ export function resolveQuizCatalog(
   }
   return entries
 }
+
+export function filterKnownQuizCatalog(
+  entries: readonly QuizCatalogEntry[],
+  knownIds: ReadonlySet<string>
+): QuizCatalogEntry[] {
+  return entries.filter(entry => entry.uploaded || knownIds.has(entry.quiz.id))
+}

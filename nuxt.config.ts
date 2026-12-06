@@ -22,4 +22,7 @@ export default defineNuxtConfig({
   eslint: {
     config: { stylistic: true },
   },
+  router: {
+    base: '/dist/',
+  },
 })

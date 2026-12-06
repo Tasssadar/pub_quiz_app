@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted } from 'vue'
+  import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
   import { isNavigationFailure, NavigationFailureType } from 'vue-router'
   import { bundledQuizzes } from '../../utils/bundled-quizzes'
   import { presentationFromRoute, presentationPath, quizPath } from '../../utils/quiz-routes'
@@ -7,8 +7,15 @@
 
   const route = useRoute()
   const router = useRouter()
-  const { entries } = useQuizCatalog()
+  const { entries, rememberQuiz } = useQuizCatalog()
   const quiz = computed(() => entries.value.find(entry => entry.quiz.id === route.params.quizId)?.quiz)
+  watch(
+    () => quiz.value?.id,
+    quizId => {
+      if (quizId) rememberQuiz(quizId)
+    },
+    { immediate: true }
+  )
   const defaultQuiz = bundledQuizzes[0]?.quiz
   if (!defaultQuiz) throw new Error('At least one bundled quiz is required.')
   const defaultOverview = quizPath(defaultQuiz.id)
