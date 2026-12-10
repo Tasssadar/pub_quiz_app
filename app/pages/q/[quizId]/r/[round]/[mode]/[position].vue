@@ -31,9 +31,7 @@
   const displayedQuestionText = computed(() => {
     const question = indexedQuestion.value?.question
     if (!question) return ''
-    return state.value?.screen === 'answer'
-      ? questionFallbackText(question)
-      : questionText(props.quiz.id, question)
+    return state.value?.screen === 'answer' ? questionFallbackText(question) : questionText(props.quiz.id, question)
   })
   const remainingMs = ref(0)
   const durationMs = ref(0)
