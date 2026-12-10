@@ -12,12 +12,23 @@ const questionSchema = z
       .trim()
       .pipe(z.enum(['regular', 'guess'])),
     question: requiredText,
+    question_fallback: requiredText.optional(),
+    audio: requiredText
+      .refine(
+        value => !/[\\/]/.test(value) && value !== '.' && value !== '..' && /\.mp3$/i.test(value),
+        'musí být název souboru MP3'
+      )
+      .optional(),
     answer: requiredText,
     answer_notes: requiredText.optional(),
     source: requiredText.optional(),
     duration_seconds: duration.optional(),
   })
   .strict()
+  .refine(question => !question.audio || question.question_fallback, {
+    path: ['question_fallback'],
+    message: 'je povinné pro otázku se zvukem',
+  })
 
 const roundSchema = z
   .object({

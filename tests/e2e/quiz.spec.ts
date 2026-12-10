@@ -94,6 +94,155 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/?q=czech-fairytales')
 })
 
+const audioQuiz = `schema_version: 1
+id: e2e-audio-test
+title: Zvukový kvíz
+default_duration_seconds: 3
+rounds:
+  - title: Zvuk
+    questions:
+      - type: regular
+        question: Poslechněte si ukázku
+        question_fallback: Záložní otázka
+        audio: audio.mp3
+        answer: Odpověď
+      - type: regular
+        question: Další otázka
+        answer: Další odpověď
+`
+
+async function loadAudioQuiz(page: Page, source = audioQuiz) {
+  await page.evaluate(
+    source => localStorage.setItem('pub-quiz.uploads.v1', JSON.stringify({ 'e2e-audio-test': source })),
+    source
+  )
+  await page.goto('/q/e2e-audio-test/r/1/q/1')
+}
+
+test('audio question starts on the next action, pauses with the timer, and stops at expiry', async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeAudio = window.Audio
+    window.Audio = function (src?: string) {
+      const audio = new NativeAudio(src)
+      ;(window as Window & { testAudio: HTMLAudioElement }).testAudio = audio
+      return audio
+    } as typeof Audio
+  })
+  await page.clock.install()
+  await loadAudioQuiz(page)
+  await expect(page.getByRole('heading', { name: 'Poslechněte si ukázku' })).toBeVisible()
+  await page.clock.fastForward(2000)
+  await expect(page.locator('.timer-value')).toHaveText('00:03')
+  await page.getByRole('button', { name: 'Spustit zvuk a odpočítávání' }).click()
+  await expect
+    .poll(() => page.evaluate(() => (window as Window & { testAudio: HTMLAudioElement }).testAudio.paused))
+    .toBe(false)
+  await page.getByRole('button', { name: 'Pozastavit odpočítávání' }).click()
+  expect(await page.evaluate(() => (window as Window & { testAudio: HTMLAudioElement }).testAudio.paused)).toBe(true)
+  await page.clock.fastForward(5000)
+  await expect(page.locator('.timer-value')).toHaveText('00:03')
+  await page.getByRole('button', { name: 'Pokračovat v odpočítávání' }).click()
+  await page.clock.fastForward(3000)
+  await expect(page.getByRole('status')).toHaveText('Čas vypršel')
+  expect(await page.evaluate(() => (window as Window & { testAudio: HTMLAudioElement }).testAudio.paused)).toBe(true)
+  await page.getByRole('button', { name: 'Další otázka' }).click()
+  await expect(page.getByRole('heading', { name: 'Další otázka' })).toBeVisible()
+})
+
+test('audio repeats after a one-second gap that pauses with the timer', async ({ page }) => {
+  await page.addInitScript(() => {
+    const testWindow = window as Window & { testAudio: HTMLAudioElement; playCount: number }
+    const NativeAudio = window.Audio
+    testWindow.playCount = 0
+    window.Audio = function (src?: string) {
+      const audio = new NativeAudio(src)
+      testWindow.testAudio = audio
+      return audio
+    } as typeof Audio
+    HTMLMediaElement.prototype.play = () => {
+      testWindow.playCount += 1
+      return Promise.resolve()
+    }
+  })
+  const startTime = new Date('2026-01-01T00:00:00Z')
+  await page.clock.install({ time: startTime })
+  await page.clock.pauseAt(startTime)
+  await loadAudioQuiz(page)
+  await page.getByRole('button', { name: 'Spustit zvuk a odpočítávání' }).click()
+  await page.evaluate(() =>
+    (window as Window & { testAudio: HTMLAudioElement }).testAudio.dispatchEvent(new Event('ended'))
+  )
+  await page.clock.fastForward(400)
+  await page.getByRole('button', { name: 'Pozastavit odpočítávání' }).click()
+  await page.clock.fastForward(3000)
+  expect(await page.evaluate(() => (window as Window & { playCount: number }).playCount)).toBe(1)
+  await page.getByRole('button', { name: 'Pokračovat v odpočítávání' }).click()
+  await page.clock.fastForward(599)
+  expect(await page.evaluate(() => (window as Window & { playCount: number }).playCount)).toBe(1)
+  await page.clock.fastForward(1)
+  expect(await page.evaluate(() => (window as Window & { playCount: number }).playCount)).toBe(2)
+
+  await page.clock.fastForward(1400)
+  await page.evaluate(() =>
+    (window as Window & { testAudio: HTMLAudioElement }).testAudio.dispatchEvent(new Event('ended'))
+  )
+  await page.clock.fastForward(1000)
+  await expect(page.getByRole('status')).toHaveText('Čas vypršel')
+  expect(await page.evaluate(() => (window as Window & { playCount: number }).playCount)).toBe(2)
+})
+
+test('missing audio uses fallback on questions, answers and reviews', async ({ page }) => {
+  await page.clock.install()
+  await loadAudioQuiz(page, audioQuiz.replace('audio: audio.mp3', 'audio: missing.mp3'))
+  await expect(page.getByRole('heading', { name: 'Záložní otázka' })).toBeVisible()
+  await page.clock.fastForward(1000)
+  await expect(page.locator('.timer-value')).toHaveText('00:02')
+  await page.goto('/q/e2e-audio-test/r/1/a/1')
+  await expect(page.getByRole('heading', { name: 'Záložní otázka' })).toBeVisible()
+  await page.goto('/q/e2e-audio-test/r/1/review')
+  await expect(page.locator('.review-detail').first()).toHaveText('Záložní otázka')
+})
+
+test('keyboard starts audio and leaving a playing slide stops it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeAudio = window.Audio
+    window.Audio = function (src?: string) {
+      const audio = new NativeAudio(src)
+      ;(window as Window & { testAudio: HTMLAudioElement }).testAudio = audio
+      return audio
+    } as typeof Audio
+  })
+  await loadAudioQuiz(page)
+  await expect(page.getByRole('button', { name: 'Spustit zvuk a odpočítávání' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect
+    .poll(() => page.evaluate(() => (window as Window & { testAudio: HTMLAudioElement }).testAudio.paused))
+    .toBe(false)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('heading', { name: 'Další otázka' })).toBeVisible()
+  expect(await page.evaluate(() => (window as Window & { testAudio: HTMLAudioElement }).testAudio.paused)).toBe(true)
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('button', { name: 'Spustit zvuk a odpočítávání' })).toBeVisible()
+})
+
+test('playback failure switches to the fallback and normal navigation', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () => Promise.reject(new Error('Playback failed'))
+  })
+  await loadAudioQuiz(page)
+  await page.locator('.slide').click()
+  await expect(page.getByRole('heading', { name: 'Záložní otázka' })).toBeVisible()
+  await page.locator('.slide').click()
+  await expect(page.getByRole('heading', { name: 'Další otázka' })).toBeVisible()
+  await page.evaluate(() => {
+    const root = document.querySelector('#__nuxt') as HTMLElement & {
+      __vue_app__: { config: { globalProperties: { $router: { push: (path: string) => Promise<void> } } } }
+    }
+    return root.__vue_app__.config.globalProperties.$router.push('/q/e2e-audio-test/r/1/review')
+  })
+  await expect(page.locator('.review-detail').first()).toHaveText('Záložní otázka')
+})
+
 test('quizzes stay hidden until opened by query or quiz route', async ({ page }) => {
   await page.evaluate(() => localStorage.clear())
   await page.goto('/')

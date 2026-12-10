@@ -3,6 +3,12 @@
   import type { Quiz } from '../../../../../../types/quiz'
   import { DeadlineTimer, type TimerSnapshot } from '../../../../../../utils/deadline-timer'
   import { presentationFromRoute, quizPath } from '../../../../../../utils/quiz-routes'
+  import {
+    markQuestionAudioFailed,
+    questionAudioUrl,
+    questionFallbackText,
+    questionText,
+  } from '../../../../../../utils/quiz-audio'
   import { getQuestionDuration } from '../../../../../../utils/quiz-validation'
   import { renderQuizHtml } from '../../../../../../utils/render-quiz-html'
   import type { NavigationAction } from '../../../../../../utils/session-navigation'
@@ -22,10 +28,24 @@
       ? { question, round, index: `${current.roundIndex + 1}.${current.questionIndex + 1}` }
       : undefined
   })
+  const displayedQuestionText = computed(() => {
+    const question = indexedQuestion.value?.question
+    if (!question) return ''
+    return state.value?.screen === 'answer'
+      ? questionFallbackText(question)
+      : questionText(props.quiz.id, question)
+  })
   const remainingMs = ref(0)
   const durationMs = ref(0)
   const timerPaused = ref(false)
   const timerExpired = ref(false)
+  const audioWaiting = ref(false)
+  let audio: HTMLAudioElement | undefined
+  let audioGeneration = 0
+  let audioPlayAttempt = 0
+  let audioRepeatTimeout: ReturnType<typeof setTimeout> | undefined
+  let audioRepeatRemainingMs: number | undefined
+  let audioRepeatDeadline = 0
   const timer = new DeadlineTimer()
   const timerText = computed(() => {
     const seconds = Math.ceil(remainingMs.value / 1000)
@@ -47,6 +67,7 @@
     )
   })
   const nextActionLabel = computed(() => {
+    if (audioWaiting.value) return 'Spustit zvuk a odpočítávání'
     if (state.value?.screen === 'question') return isLastQuestion.value ? 'Dokončit otázky' : 'Další otázka'
     if (state.value?.screen === 'transition') return 'Konec otázek'
     return 'Další odpověď'
@@ -59,29 +80,98 @@
     timerPaused.value = snapshot.paused
   }
 
+  function stopAudio() {
+    audioGeneration += 1
+    audioPlayAttempt += 1
+    if (audioRepeatTimeout !== undefined) clearTimeout(audioRepeatTimeout)
+    audioRepeatTimeout = undefined
+    audioRepeatRemainingMs = undefined
+    if (audio) {
+      audio.onended = null
+      audio.pause()
+      audio.removeAttribute('src')
+      audio.load()
+      audio = undefined
+    }
+  }
+
+  function startTimer() {
+    timer.start(
+      durationMs.value,
+      () => {
+        remainingMs.value = 0
+        timerPaused.value = false
+        timerExpired.value = true
+        stopAudio()
+      },
+      applyTimerSnapshot
+    )
+  }
+
+  function playAudio() {
+    const currentAudio = audio
+    if (!currentAudio) return
+    const generation = audioGeneration
+    const attempt = ++audioPlayAttempt
+    const question = indexedQuestion.value?.question
+    const quizId = props.quiz.id
+    const fail = () => {
+      if (generation !== audioGeneration || !question) return
+      markQuestionAudioFailed(quizId, question)
+      stopAudio()
+    }
+    currentAudio.onerror = fail
+    void currentAudio.play().catch(() => {
+      if (attempt === audioPlayAttempt) fail()
+    })
+  }
+
+  function scheduleAudioRepeat() {
+    if (audioRepeatRemainingMs === undefined) return
+    audioRepeatDeadline = Date.now() + audioRepeatRemainingMs
+    audioRepeatTimeout = setTimeout(() => {
+      audioRepeatTimeout = undefined
+      audioRepeatRemainingMs = undefined
+      if (!audio || timer.snapshot().remainingMs <= 0) return
+      audio.currentTime = 0
+      playAudio()
+    }, audioRepeatRemainingMs)
+  }
+
   watch(
     () => [props.quiz.id, state.value?.screen, state.value?.roundIndex, state.value?.questionIndex] as const,
     () => {
       timer.cancel()
+      stopAudio()
       remainingMs.value = 0
       durationMs.value = 0
       timerPaused.value = false
       timerExpired.value = false
+      audioWaiting.value = false
       if (state.value?.screen !== 'question' || !indexedQuestion.value) return
-      timer.start(
-        getQuestionDuration(props.quiz, indexedQuestion.value.question) * 1000,
-        () => {
-          remainingMs.value = 0
-          timerPaused.value = false
-          timerExpired.value = true
-        },
-        applyTimerSnapshot
-      )
+      durationMs.value = getQuestionDuration(props.quiz, indexedQuestion.value.question) * 1000
+      remainingMs.value = durationMs.value
+      audioWaiting.value = Boolean(questionAudioUrl(props.quiz.id, indexedQuestion.value.question))
+      if (!audioWaiting.value) startTimer()
     },
     { immediate: true }
   )
 
   function dispatch(action: NavigationAction) {
+    if (action === 'next' && audioWaiting.value && indexedQuestion.value) {
+      const url = questionAudioUrl(props.quiz.id, indexedQuestion.value.question)
+      audioWaiting.value = false
+      if (url) {
+        audio = new Audio(url)
+        audio.onended = () => {
+          audioRepeatRemainingMs = 1000
+          if (!timer.snapshot().paused) scheduleAudioRepeat()
+        }
+        playAudio()
+      }
+      startTimer()
+      return
+    }
     if (state.value) emit('presentationAction', action)
   }
 
@@ -118,13 +208,26 @@
 
   function togglePause() {
     if (state.value?.screen !== 'question') return
-    if (timer.snapshot().paused) timer.resume()
-    else timer.pause()
+    if (timer.snapshot().paused) {
+      timer.resume()
+      if (audioRepeatRemainingMs !== undefined) scheduleAudioRepeat()
+      else playAudio()
+    } else {
+      timer.pause()
+      audioPlayAttempt += 1
+      if (audioRepeatTimeout !== undefined) {
+        clearTimeout(audioRepeatTimeout)
+        audioRepeatTimeout = undefined
+        audioRepeatRemainingMs = Math.max(0, audioRepeatDeadline - Date.now())
+      }
+      audio?.pause()
+    }
   }
 
   onMounted(() => document.addEventListener('keydown', onKeyboard))
   onBeforeUnmount(() => {
     timer.cancel()
+    stopAudio()
     document.removeEventListener('keydown', onKeyboard)
   })
 </script>
@@ -163,7 +266,7 @@ template(v-if="state")
             v-if="state.screen === 'question' || state.screen === 'answer'",
             role="heading",
             aria-level="1",
-            v-html="renderQuizHtml(indexedQuestion?.question.question ?? '')"
+            v-html="renderQuizHtml(displayedQuestionText)"
           )
           //- eslint-enable vue/no-v-html
       section.answer(v-if="state.screen === 'answer'", aria-label="Odpověď", @click="onSlideSurfaceClick")
@@ -180,7 +283,7 @@ template(v-if="state")
       | Přehled kol
     .slide-actions
       UButton.button(
-        v-if="state.screen === 'question' && !timerExpired",
+        v-if="state.screen === 'question' && !timerExpired && !audioWaiting",
         type="button",
         color="neutral",
         variant="outline",

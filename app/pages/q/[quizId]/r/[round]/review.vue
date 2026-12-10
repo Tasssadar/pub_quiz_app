@@ -10,6 +10,10 @@
 </script>
 
 <template lang="pug">
-RoundAnswerReview(v-if="round && roundIndex !== undefined", :round="round", :round-index="roundIndex")
+RoundAnswerReview(
+  v-if="round && roundIndex !== undefined",
+  :round="round",
+  :round-index="roundIndex"
+)
 QuizRouteError(v-else, message="Toto kolo v kvízu neexistuje.", :overview="quizPath(quiz.id)")
 </template>

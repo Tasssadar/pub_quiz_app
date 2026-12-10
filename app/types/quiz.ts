@@ -3,6 +3,8 @@ export type QuestionType = 'regular' | 'guess'
 export interface QuizQuestion {
   type: QuestionType
   question: string
+  question_fallback?: string
+  audio?: string
   answer: string
   answer_notes?: string
   source?: string

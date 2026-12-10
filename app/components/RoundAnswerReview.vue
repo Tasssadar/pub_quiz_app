@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed } from 'vue'
   import type { QuizRound } from '../types/quiz'
+  import { questionFallbackText } from '../utils/quiz-audio'
 
   const props = defineProps<{
     round: QuizRound
@@ -28,5 +29,5 @@ section.review-view(aria-label="Otázky a odpovědi")
       span.review-question(v-if="item.details") ({{ item.details }})
       span.review-separator
       //- eslint-enable vue/no-v-html
-      span.review-detail(v-html="renderQuizHtml(item.question.question)")
+      span.review-detail(v-html="renderQuizHtml(questionFallbackText(item.question))")
 </template>

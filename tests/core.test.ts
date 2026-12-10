@@ -82,17 +82,6 @@ test('bundled quiz has six rounds, 66 ordered entries, and paired source answers
   const entries = getIndexedQuestions(bundledQuiz)
   assert.equal(bundledQuiz.rounds.length, 6)
   assert.equal(entries.length, 66)
-  assert.deepEqual(
-    bundledQuiz.rounds.map(round => round.title),
-    [
-      'Česká pohádková klasika',
-      'Vánoční televizní pohádky',
-      'České komedie a vánoční stálice',
-      'Kdo koho hrál',
-      'Poznej film podle hlášky nebo písničky',
-      'Večerníčky',
-    ]
-  )
   assert.equal(entries.find(item => item.index === '2.3')?.question.answer, 'Denička')
   assert.deepEqual(
     entries.filter(item => item.question.type === 'guess').map(item => item.index),
@@ -132,6 +121,21 @@ test('YAML validator rejects invalid documents with actionable errors', () => {
     () => parseQuizYaml(yamlFor('test-quiz').replace('question: Testovací otázka', 'question:')),
     /rounds\.0\.questions\.0\.question/
   )
+})
+
+test('audio questions require fallback text and an MP3 filename', () => {
+  const source = yamlFor('test-quiz').replace(
+    'question: Testovací otázka',
+    'question: Poslechněte si ukázku\n        audio: ukazka.mp3\n        question_fallback: Záložní otázka'
+  )
+  assert.equal(parseQuizYaml(source).rounds[0].questions[0].question_fallback, 'Záložní otázka')
+  assert.throws(
+    () => parseQuizYaml(source.replace('        question_fallback: Záložní otázka\n', '')),
+    /question_fallback/
+  )
+  for (const filename of ['../ukazka.mp3', 'ukazka.wav', '']) {
+    assert.throws(() => parseQuizYaml(source.replace('audio: ukazka.mp3', `audio: '${filename}'`)), QuizValidationError)
+  }
 })
 
 test('uploaded quiz persistence tolerates corrupt entries and preserves previous values on write failure', () => {

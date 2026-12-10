@@ -174,25 +174,36 @@ rounds:
         question: Ve které pohádce zazní hláška „Máchale, spadlo ti to“?
         answer: <i>S čerty nejsou žerty</i>
       - type: regular
-        question: Ze kterého muzikálu je píseň <i>Lásko má, já stůňu</i>?
+        question: Ze kterého filmu je tato píseň?
+        question_fallback: Ze kterého muzikálu je píseň <i>Lásko má, já stůňu</i>?
+        audio: "lasko_ma_ja_stunu_short.mp3"
         answer: <i>Noc na Karlštejně</i>
       - type: regular
-        question: Ze které pohádky je píseň <i>Dělání</i>?
+        question: Ze kterého filmu je tato píseň?
+        question_fallback: Ze které pohádky je píseň <i>Dělání</i>?
+        audio: "delani_short.mp3"
         answer: <i>Princové jsou na draka</i>
       - type: regular
-        question: Ze kterého filmu je píseň <i>Hajný je lesa pán</i>?
+        question: Ze kterého filmu je tato píseň?
+        question_fallback: Ze kterého filmu je píseň <i>Hajný je lesa pán</i>?
+        audio: "hajny_je_lesa_pan_short.mp3"
         answer: <i>Ať žijí duchové!</i>
       - type: regular
-        question: Ze které pohádky je píseň <i>Není nutno</i>?
+        question: Ze kterého filmu je tato píseň?
+        question_fallback: Ze které pohádky je píseň <i>Není nutno</i>?
+        audio: "neni_nutno_short.mp3"
         answer: <i>Tři veteráni</i>
       - type: regular
-        question: Z které komedie je tato píseň?
-        answer: <i>Slunce, seno, ...</i>
+        question: Ze kterého filmu je tato nahrávka?
+        question_fallback: "Ze které komedie je tato replika: <i>Ježiš sundej si ty ponožky, prosím tě! To je smrad, že by jeden pad!</i>"
+        answer: <i>Slunce, seno, jahody</i>
+        audio: "slunce_seno.mp3"
       - type: guess
-        question: Kolik dní je dohromady skladatelům této písně?
-        #question: Kterého dne, měsíce a roku proběhla slavnostní premiéra muzikálu <i>Noc na Karlštejně</i> v pražském kině Blaník?
-        answer: 62 805
-        answer_notes: (Svěrák 90 let, 8 měsíců, 14 dní - 33 131 - a Uhlíř 81 let, 2 měsíce, 28 dní - 29 674). Rozhoduje nejmenší rozdíl ve dnech.
+        question: Kolik dní je dohromady skladatelům této písně (dnes, 11.12.2026)?
+        question_fallback: Kolik dní je dohromady skladatelům písně <i>Ani k stáru</i> z filmu <i>Vratné lahve</i>?
+        answer: 62 803
+        audio: "ani_k_staru.mp3"
+        answer_notes: (Svěrák 90 let, 8 měsíců, 13 dní - 33 130 - a Uhlíř 81 let, 2 měsíce, 27 dní - 29 673). Rozhoduje nejmenší rozdíl ve dnech.
   - title: Večerníčky
     questions:
       - type: regular
