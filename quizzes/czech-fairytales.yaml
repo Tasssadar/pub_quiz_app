@@ -82,7 +82,7 @@ rounds:
         question: Kolik diváků ve věku 15 a více let podle výroční analýzy ČT1 sledovalo <i>Krakonošovo tajemství</i> v televizi živě nebo ze záznamu do tří dnů od premiéry? Tip uvádějte v tisících.
         answer: 3 492 tisíc diváků (3 492 000).
         source: Česká televize
-  - title: České komedie a vánoční stálice
+  - title: České stálice
     questions:
       - type: regular
         question: Ze které země pocházejí plastové lžičky, které se v <i>Pelíšcích</i> zkroutí v horkém nápoji?
@@ -174,7 +174,7 @@ rounds:
         question: Ve které pohádce zazní hláška „Máchale, spadlo ti to“?
         answer: <i>S čerty nejsou žerty</i>
       - type: regular
-        question: Ze kterého muzikálu je píseň <i>Lásko má, já stůň</i>?
+        question: Ze kterého muzikálu je píseň <i>Lásko má, já stůňu</i>?
         answer: <i>Noc na Karlštejně</i>
       - type: regular
         question: Ze které pohádky je píseň <i>Dělání</i>?
@@ -186,8 +186,8 @@ rounds:
         question: Ze které pohádky je píseň <i>Není nutno</i>?
         answer: <i>Tři veteráni</i>
       - type: regular
-        question: Z které komedie je úvodní píseň <i>Severní vítr</i>?
-        answer: <i>Vrchní, prchni!</i>
+        question: Z které komedie je tato píseň?
+        answer: <i>Slunce, seno, ...</i>
       - type: guess
         question: Kterého dne, měsíce a roku proběhla slavnostní premiéra muzikálu <i>Noc na Karlštejně</i> v pražském kině Blaník?
         answer: 28. března 1974.
