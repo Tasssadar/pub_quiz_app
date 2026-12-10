@@ -189,10 +189,10 @@ rounds:
         question: Z které komedie je tato píseň?
         answer: <i>Slunce, seno, ...</i>
       - type: guess
-        question: Kterého dne, měsíce a roku proběhla slavnostní premiéra muzikálu <i>Noc na Karlštejně</i> v pražském kině Blaník?
-        answer: 28. března 1974.
-        answer_notes: Rozhoduje nejmenší rozdíl ve dnech.
-        source: Národní filmový archiv
+        question: Kolik dní je dohromady skladatelům této písně?
+        #question: Kterého dne, měsíce a roku proběhla slavnostní premiéra muzikálu <i>Noc na Karlštejně</i> v pražském kině Blaník?
+        answer: 62 805
+        answer_notes: (Svěrák 90 let, 8 měsíců, 14 dní - 33 131 - a Uhlíř 81 let, 2 měsíce, 28 dní - 29 674). Rozhoduje nejmenší rozdíl ve dnech.
   - title: Večerníčky
     questions:
       - type: regular
